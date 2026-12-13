@@ -1,0 +1,55 @@
+# Architecture
+
+## Modules
+
+| Path | Responsibility |
+| --- | --- |
+| `src/fundorflag/tools/` | Read briefs and scoped campaign evidence. Cache SQL results and send compact tables to the agent. |
+| `src/fundorflag/engine/` | Join data, calculate metrics, enforce eligibility and caps, rank by lower confidence bound, and allocate deterministically. |
+| `src/fundorflag/verifier/` | Check candidate plans and evidence deterministically. Allow one repair attempt, then recheck the entire plan. |
+| `src/fundorflag/agent/` | Route tools, inspect creative assets, write explanations, and record provider, model, and input/output token counts per call. Python performs numerical calculations. |
+| `src/fundorflag/features/` | Give each implemented feature its own module. |
+| `src/fundorflag/io/` | Validate JSON and write the output CSV. |
+| `evaluation/` | Evaluate evidence, reasoning, and decisions and generate case verdicts and usage reports. |
+| `app/` | Host the dashboard and evidence explorer. |
+| `scripts/` | Run sample cases, run the full dataset, and package the submission. |
+| `tests/` | Cover data access, cutoff behavior, decision constraints, and stress cases. |
+
+## Tool list
+
+| Tool | Evidence or asset |
+| --- | --- |
+| `brief` | Campaign brief |
+| `scope` | Case scope, ad eligibility, and limits |
+| `deliveries` | Delivery reports |
+| `outcomes` | Outcome reports |
+| `secondary` | Secondary-metric reports |
+| `ab_tests` | A/B test setup and results |
+| `video_segments` | Video segment metrics |
+| `creative_inspect` | Original creative and source timestamps |
+
+## Data flow
+
+1. Read the request, campaign brief, budget, constraints, and `as_of` cutoff.
+2. Fetch scoped source data and filter reports by publication time. Keep original evidence identifiers with the records.
+3. Run the Python engine to calculate metrics, rank options, and allocate within constraints. Pass compact results to the agent for qualitative recommendations and rationale.
+4. Verify plans and evidence. When repair is needed, try once and reverify before writing.
+5. Validate JSON fields, write `output.csv`, then evaluate one verdict per `case_id`. Aggregate provider and model usage into `evaluation/usage_report.md`, including calls, input and output tokens, totals, averages per request, and estimated cost.
+6. Compare results for the 37 sample requests against `sample_output.csv` before running the 500-case file.
+
+## Output schema
+
+CSV column order follows the supplied specification.
+
+| CSV column | Expected content |
+| --- | --- |
+| `case_id` | Case identifier |
+| `allocations_json` | Funded ads, scopes, and amounts |
+| `unallocated_budget_usd` | Remaining campaign budget in USD |
+| `decision_metrics_json` | Metrics supporting the plan |
+| `creative_recommendations_json` | Creative edits or test recommendations |
+| `comparisons_json` | Comparison claims and supporting evidence |
+| `evidence_refs_json` | Source IDs for cited evidence and numerical claims |
+| `rationale` | Explanation of funding, rejected options, and evidence that could change the plan |
+
+The exact nested JSON schemas will come from the supplied `output_json.md`. Add field types, required keys, and validators once the guide is available.
