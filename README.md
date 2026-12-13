@@ -34,7 +34,7 @@ python evaluation/main.py --run-dir output/scored --split scored
 
 To replay the sample CSV, use `python evaluation/main.py --run-dir output/samples --split sample`. The evaluator writes `evaluation.md`, `usage_report.md`, and a filterable `dashboard.html` in the run's `evaluation/` folder. The reported call, token, and cost totals are tied to the run's manifest. A failure exit leaves the reports available for debugging.
 
-The scored development baseline has known shared-cap failures and cases that still need creative or experiment work. Regenerate and reevaluate the scored CSV after fixes before preparing submission artifacts.
+The latest scored development run reports zero hard failures and still flags missing experiment designs. Rerun the scored CSV and evaluator after the remaining creative and experiment work before preparing submission artifacts.
 
 
 ## Run the tests

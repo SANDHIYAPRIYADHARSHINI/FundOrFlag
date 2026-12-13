@@ -6,6 +6,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from fundorflag.engine import Plan, build_plan
+from fundorflag.engine.limits import request_shared_ad_cap
 from fundorflag.engine.metrics import build_candidates, meets_secondary_limit
 from fundorflag.engine.models import ZERO
 from fundorflag.tools import CaseTools
@@ -77,6 +78,8 @@ def verify_plan(tools: CaseTools, plan: Plan) -> tuple[Violation, ...]:
 
     spent = ZERO
     scope_spend = defaultdict(lambda: ZERO)
+    shared_cap = request_shared_ad_cap(request)
+    shared_spend = ZERO
     placements = Counter()
     projected_reviews = Fraction()
     projected_secondary = Fraction()
@@ -89,6 +92,8 @@ def verify_plan(tools: CaseTools, plan: Plan) -> tuple[Violation, ...]:
             continue
         spent += amount
         scope_spend[allocation.scope_id] += amount
+        if shared_cap is not None and allocation.ad_id in shared_cap.ad_ids:
+            shared_spend += amount
         candidate = by_key.get(allocation.key)
         if candidate is None:
             violations.append(Violation("unknown_placement", label))
@@ -115,6 +120,17 @@ def verify_plan(tools: CaseTools, plan: Plan) -> tuple[Violation, ...]:
     for scope_id, amount in scope_spend.items():
         if scope_id in scope_caps and amount > scope_caps[scope_id]:
             violations.append(Violation("scope_spend_cap", scope_id))
+
+    if shared_cap is not None and shared_spend > (shared_cap.amount_usd or ZERO):
+        ids = " and ".join(shared_cap.ad_ids)
+        if shared_cap.amount_usd is None:
+            detail = f"{ids} receive USD {shared_spend} without an effective shared cap at cutoff."
+        else:
+            detail = (
+                f"{ids} receive USD {shared_spend} against their USD {shared_cap.amount_usd} "
+                f"shared cap effective {shared_cap.effective_on}."
+            )
+        violations.append(Violation("request_shared_cap", detail))
 
     if projected_reviews and not meets_secondary_limit(
         request.secondary_operator, projected_secondary * 100,

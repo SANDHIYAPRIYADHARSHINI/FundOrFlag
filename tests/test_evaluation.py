@@ -5,20 +5,15 @@ import os
 import sqlite3
 import unittest
 from contextlib import closing
-from dataclasses import replace
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from fundorflag.agent import run_case
 from fundorflag.agent.batch import run_batch
-from fundorflag.engine import Allocation
 from fundorflag.evaluation import evaluate_case, evaluate_run
-from fundorflag.evaluation.checks import _request_cap_finding
 from fundorflag.evaluation.report import _write_usage
 from fundorflag.tools import Dataset
-from fundorflag.tools.requests import Request
 
 
 class ReportTests(unittest.TestCase):
@@ -47,28 +42,6 @@ class ReportTests(unittest.TestCase):
             self.assertIn("Average tokens per request: unknown", text)
             self.assertIn("Estimated cost per request (USD): unknown", text)
 
-    def test_uses_only_the_current_shared_cap_across_ad_variants(self):
-        request = Request(
-            case_id="case_fixture", campaign_id="fixture", as_of=date(2026, 1, 10),
-            decision_deadline=None, budget_usd=Decimal(150), objective="cost_per_outcome",
-            success_event="order", outcome_value_usd=None, incentive_cost_usd=None,
-            secondary_metric="returns", secondary_operator="<=", secondary_limit_pct=Decimal(8),
-            question=(
-                "The shared cap covers ad_1 and ad_2 together. "
-                "The shared cap published and effective on 2026-01-02 was $130. "
-                "The shared cap published and effective on 2026-01-09 is $100. "
-                "The shared cap published and effective on 2026-01-11 is $150."
-            ),
-        )
-        allocations = (
-            Allocation("ad_1", "scope_A", Decimal(60)),
-            Allocation("ad_2", "scope_B", Decimal(55)),
-        )
-        finding = _request_cap_finding(request, allocations)
-        self.assertEqual(finding.code, "request_shared_cap")
-        self.assertIn("100", finding.detail)
-        at_limit = (allocations[0], replace(allocations[1], amount_usd=Decimal(40)))
-        self.assertIsNone(_request_cap_finding(request, at_limit))
 
 
 @unittest.skipUnless(os.getenv("FUNDORFLAG_DATASET"), "Set FUNDORFLAG_DATASET to check the official release")

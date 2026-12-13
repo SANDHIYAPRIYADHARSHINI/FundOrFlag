@@ -8,6 +8,7 @@
 | Review full challenge checkout and record submission requirements | `docs/challenge-requirements` | Merged into main on GitHub in PR #4. | 2026-12-13 |
 | Metrics, eligibility, caps, allocation, and verifier | `feat/02-engine` | Merged into main on GitHub in PR #6. | 2026-12-13 |
 | Agent, JSON validation, and sample output | `feat/03-agent-and-output` | Merged into main on GitHub in PR #7. | 2026-12-13 |
-| Evaluator, usage report, dashboard, and stress tests | `feat/04-evaluator` | Pushed. Twenty-four tests passed. Scored development run produced 399 pass, 92 review, and 9 fail. Awaiting merge. | 2026-12-13 |
-| Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Submission blocker discovered by the evaluator. Pending evaluator merge. | 2026-12-13 |
-| Remaining features in tier order | One branch per feature | Pending evaluator | |
+| Evaluator, usage report, dashboard, and stress tests | `feat/04-evaluator` | Merged into main on GitHub in PR #8. | 2026-12-13 |
+| Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Pushed. Twenty-eight tests passed. All nine overages corrected. Full rerun produced 399 pass, 101 review, and zero fail. Awaiting merge. | 2026-12-13 |
+| Creative analysis and repair | `feat/05-creative-analysis` | Pending shared-cap fix merge | |
+| Remaining features in tier order | One branch per feature | Pending creative analysis | |

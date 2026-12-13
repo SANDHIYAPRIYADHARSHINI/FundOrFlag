@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Candidate, Metric, Plan
+from fundorflag.engine.limits import SharedAdCap, request_shared_ad_cap
 from fundorflag.io.output import json_number
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
@@ -120,12 +121,22 @@ def _comparisons(tools: CaseTools, plan: Plan) -> list[dict]:
     return results
 
 
-def _evidence(tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[dict]) -> list[dict]:
+def _evidence(
+    tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[dict], shared_cap: SharedAdCap | None
+) -> list[dict]:
     request = tools.request
     notes = {
         request.case_id: "Request budget, objective, cutoff, qualifying outcome, and secondary limit.",
         brief_path: "Campaign brief for the client goal, audience, and qualifying outcome.",
     }
+    if shared_cap is not None:
+        ads = " and ".join(shared_cap.ad_ids)
+        if shared_cap.amount_usd is None:
+            notes[request.case_id] += f" {ads} share a cap with no confirmed effective amount as of the cutoff."
+        else:
+            notes[request.case_id] += (
+                f" {ads} share a USD {_amount(shared_cap.amount_usd)} cap effective {shared_cap.effective_on}."
+            )
     scope = tools.scope()
     for row in scope.client_scopes:
         status = "Eligible" if row["eligible"] else "Ineligible"
@@ -160,7 +171,7 @@ def _evidence(tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[d
     return [{"source_id": id_, "detail": notes[id_]} for id_ in cited]
 
 
-def _rationale(request: Request, plan: Plan) -> str:
+def _rationale(request: Request, plan: Plan, shared_cap: SharedAdCap | None) -> str:
     objective = {
         "cost_per_outcome": "cost per qualifying outcome",
         "max_confirmed_outcomes": "qualifying outcomes",
@@ -181,6 +192,12 @@ def _rationale(request: Request, plan: Plan) -> str:
         start = f"Hold the rollout budget until a placement supports {objective} and clears the secondary limit."
     else:
         start = "The request has no rollout budget."
+    if shared_cap is not None:
+        ads = " and ".join(shared_cap.ad_ids)
+        if shared_cap.amount_usd is None:
+            start += f" Hold spending on {ads} until the request establishes an effective shared cap."
+        else:
+            start += f" Apply the shared USD {_amount(shared_cap.amount_usd)} cap to {ads} together."
     if plan.unallocated_budget_usd:
         reasons = Counter(blocker for candidate in plan.candidates for blocker in candidate.blockers)
         evidence = [_ACTIONS[reason] for reason, _ in reasons.most_common(3)]
@@ -211,8 +228,9 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
     plan, request = verified.plan, tools.request
     comparisons = _comparisons(tools, plan)
     metrics = [_decision_metric(candidate, request) for candidate in plan.candidates]
-    evidence = _evidence(tools, plan, brief.source_path, comparisons)
-    rationale = _rationale(request, plan)
+    shared_cap = request_shared_ad_cap(request)
+    evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap)
+    rationale = _rationale(request, plan, shared_cap)
     usage = None
     explanation_mode = "deterministic"
     if model is not None:
@@ -261,4 +279,11 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         "initial_violations": [violation.code for violation in verified.initial_violations],
         "explanation_mode": explanation_mode,
     }
+    if shared_cap is not None:
+        trace["request_shared_ad_cap"] = {
+            "source_id": request.case_id,
+            "ad_ids": list(shared_cap.ad_ids),
+            "amount_usd": json_number(shared_cap.amount_usd),
+            "effective_on": shared_cap.effective_on.isoformat() if shared_cap.effective_on else None,
+        }
     return AgentResult(row, trace, usage)
