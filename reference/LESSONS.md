@@ -9,3 +9,4 @@
 - 2026-12-13 — Model usage must reflect actual responses. The offline sample run made zero calls. Mocked transport tests cover token capture and unreported usage on failure. Live model authentication remains untested.
 - 2026-12-13 — Some scored requests state a dated shared cap for multiple ad variants in the question text. The evaluator found nine allocations above the active cap in the baseline. Fix request-level cap enforcement and rerun before submission.
 - 2026-12-13 — All 18 request-level shared caps reconcile after the fix. Only the nine formerly over-budget scored plans changed their allocations, each leaving $15 more unallocated. The 37 sample CSV rows remained byte-identical.
+- 2026-12-13 — The Starbucks source stream lasts 10,000 ms, while one segment report ends at 10,005 ms. Preserve that mismatch in the evidence timeline and exclude the invalid window from the edit recipe. The Seattle selector source interval is 4,000–7,800 ms.
