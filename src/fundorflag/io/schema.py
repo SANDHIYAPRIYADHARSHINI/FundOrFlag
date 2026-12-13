@@ -50,6 +50,12 @@ _DECISION_METRIC = _object(
         "secondary": _object(_SECONDARY_FIELDS),
         "spend_usd": _CURRENCY,
         "qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},
+        "booking_forecast": _object({
+            "quote_id": _TEXT, "delivery_id": _NULLABLE_TEXT, "quoted_spend_usd": _CURRENCY,
+            "projected_qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},
+            "status": {"enum": ["projected", "unavailable"]},
+            "eligible": _BOOL, "blockers": _STRINGS,
+        }),
     },
     ("ad_variant_id", "scope", "primary", "secondary"),
 )

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Allocation, Candidate, Metric, build_plan
+from fundorflag.engine.bookings import WholeBooking, booking_options
 from fundorflag.engine.limits import request_shared_ad_cap
 from fundorflag.features.experiment_terms import quote_slots, result_deadline
 from fundorflag.features.experiments import assess_options, asks_for_experiment, zero_outcome_gate
@@ -292,21 +293,16 @@ def _comparison_findings(
     return findings
 
 
-def _booking_check(tools: CaseTools, allocations: tuple[Allocation, ...]) -> Finding | None:
-    """Detect rollout bookings that violate an explicit signed whole-block instruction."""
-    if "book at most one complete block" not in tools.request.question.casefold():
-        return None
-    quotes = {
-        (row["ad_id"], row["scope_id"]): Decimal(str(row["max_spend_usd"]))
-        for row in tools.scope().active_ad_limits
-        if row["max_spend_usd"] is not None and "signed indivisible booking" in row["reason"].casefold()
-    }
-    if len(allocations) > 1 or any(line.amount_usd != quotes.get(line.key) for line in allocations):
-        return Finding(
-            "Decision", "indivisible_booking",
-            "The signed rollout allows at most one placement at its full block price.",
-        )
-    return None
+def _booking_forecast_matches(forecast: dict | None, quote: WholeBooking) -> bool:
+    return (
+        forecast is not None and forecast["quote_id"] == quote.quote_id
+        and forecast["delivery_id"] == quote.delivery_id
+        and Decimal(str(forecast["quoted_spend_usd"])) == quote.price_usd
+        and forecast["projected_qualifying_outcomes"] == quote.projected_outcomes
+        and forecast["status"] == ("projected" if quote.projected_outcomes is not None else "unavailable")
+        and forecast["eligible"] is (not quote.blockers)
+        and tuple(forecast["blockers"]) == quote.blockers
+    )
 
 
 def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
@@ -325,6 +321,9 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
     for source_id in sorted(cited - known):
         findings.append(Finding("Evidence", "unavailable_source", f"{source_id} is not visible in this case at cutoff."))
 
+    bookings = booking_options(tools, expected.candidates)
+    bookings_by_key = {option.key: option for option in bookings or ()}
+    checked_forecasts = set()
     metrics = row["decision_metrics_json"]
     for entry in metrics:
         key = entry["ad_variant_id"], entry["scope"]["scope_id"]
@@ -334,6 +333,13 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
             continue
         if not _placement_matches(entry, candidate, request):
             findings.append(Finding("Reasoning", "metric_mismatch", f"{key[0]} in {key[1]} disagrees with source counts or status."))
+
+        if key in bookings_by_key:
+            checked_forecasts.add(key)
+            if not _booking_forecast_matches(entry.get("booking_forecast"), bookings_by_key[key]):
+                findings.append(Finding("Reasoning", "booking_forecast", f"{key[0]} in {key[1]} does not match the signed block projection."))
+    for key in sorted(bookings_by_key.keys() - checked_forecasts):
+        findings.append(Finding("Reasoning", "missing_booking_forecast", f"{key[0]} in {key[1]} is missing its signed block projection."))
 
     engine_sources = set(expected.evidence_ids)
     submitted = replace(
@@ -352,15 +358,12 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
             "Decision", "shared_cap_review", "The request names a shared ad cap without a verified amount at cutoff.",
             review=True,
         ))
-    booking = _booking_check(tools, submitted.allocations)
-    if booking:
-        findings.append(booking)
     violations = verify_plan(tools, submitted)
     findings.extend(Finding(
         "Evidence" if violation.code.endswith("evidence_ref") else "Decision",
         violation.code, violation.detail,
     ) for violation in violations)
-    if not violations and booking is None:
+    if not violations and bookings is None:
         def objective(plan):
             return sum((candidates[line.key].score or Decimal(0)) * line.amount_usd for line in plan.allocations)
 
