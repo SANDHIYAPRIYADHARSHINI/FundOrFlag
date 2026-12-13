@@ -7,6 +7,8 @@ from typing import Literal
 
 from fundorflag.features.creative_evidence import Clearance
 
+from .secondary_audit import SecondaryAudit
+
 MetricStatus = Literal["confirmed", "pending", "unavailable", "partial_window", "projected"]
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
@@ -40,6 +42,7 @@ class Candidate:
     expected_settlement_dates: tuple[date, ...]
     evidence_ids: tuple[str, ...]
     creative_clearance: Clearance | None = None
+    secondary_audit: SecondaryAudit | None = None
 
     @property
     def key(self) -> tuple[str, str]:
