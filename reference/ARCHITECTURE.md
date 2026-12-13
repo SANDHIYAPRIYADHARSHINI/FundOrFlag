@@ -103,3 +103,5 @@ CSV column order follows the supplied specification.
 The supplied `dataset/output_json.md` defines the nested fields. JSON cells hold arrays of objects. Metric statuses distinguish settled values, pending results, unavailable data, partial windows, and forecasts. The output writer and verifier must implement these fields and validate case coverage.
 
 For an explicit whole-booking request, the verifier rechecks the effective signed block price, eligibility, budget, caps, and settled secondary rate. The evaluator replays each booking forecast from the quote and delivery and checks the selected block against eligible alternatives.
+
+For an explicit Stripe routing audit with a fixed cohort, match the Spanish delivery and latest visible secondary report to the reconciler's handoff. The raw report remains pending. The decision row carries both endpoints and additional-misroute tolerance. Allocation and verification apply the worst-case numerator to the fixed denominator under the request limit.
