@@ -40,6 +40,8 @@ def run_batch(
         "model_assisted_cases": sum(trace["explanation_mode"] == "model_assisted" for trace in traces),
         "model_fallback_cases": sum(trace["explanation_mode"] == "deterministic_fallback" for trace in traces),
         "output_sha256": sha256(csv_path.read_bytes()).hexdigest(),
+        "trace_sha256": sha256((output_dir / "case_traces.jsonl").read_bytes()).hexdigest(),
+        "usage_sha256": sha256((output_dir / "model_usage.jsonl").read_bytes()).hexdigest(),
     }
     with atomic_text(output_dir / "run.json") as stream:
         stream.write(compact_json(manifest) + "\n")

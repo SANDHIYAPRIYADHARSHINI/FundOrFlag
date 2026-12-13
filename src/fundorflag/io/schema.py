@@ -44,6 +44,15 @@ _SECONDARY_FIELDS = _METRIC_FIELDS | {
     "meets_limit": _NULLABLE_BOOL,
 }
 _STRINGS = _array(_TEXT)
+_DECISION_METRIC = _object(
+    _PLACEMENT | {
+        "primary": _object(_METRIC_FIELDS),
+        "secondary": _object(_SECONDARY_FIELDS),
+        "spend_usd": _CURRENCY,
+        "qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},
+    },
+    ("ad_variant_id", "scope", "primary", "secondary"),
+)
 _COMPARISON = _object(
     {
         "status": {"enum": ["analyzed", "proposed"]},
@@ -52,6 +61,10 @@ _COMPARISON = _object(
         "varied": _STRINGS,
         "held_fixed": _STRINGS,
         "finding": _TEXT,
+        "arm_results": _array(_object({
+            "arm_id": _TEXT, "delivery_ids": _STRINGS | {"minItems": 1, "uniqueItems": True},
+            "metrics": _array(_DECISION_METRIC),
+        })),
         "decision_rule": _TEXT,
         "estimated_cost_usd": _CURRENCY,
         "available_for_test_usd": _CURRENCY,
@@ -72,15 +85,7 @@ _COMPARISON = _object(
 
 _SCHEMAS = {
     "allocations_json": _array(_object(_PLACEMENT | {"allocation_usd": {"type": "number", "exclusiveMinimum": 0}})),
-    "decision_metrics_json": _array(_object(
-        _PLACEMENT | {
-            "primary": _object(_METRIC_FIELDS),
-            "secondary": _object(_SECONDARY_FIELDS),
-            "spend_usd": _CURRENCY,
-            "qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},
-        },
-        ("ad_variant_id", "scope", "primary", "secondary"),
-    )),
+    "decision_metrics_json": _array(_DECISION_METRIC),
     "creative_recommendations_json": _array(_object(
         {"ad_variant_id": _NULLABLE_TEXT, "element": _TEXT, "proposed_change": _TEXT, "reference": _NULLABLE_TEXT},
         ("ad_variant_id", "element", "proposed_change"),

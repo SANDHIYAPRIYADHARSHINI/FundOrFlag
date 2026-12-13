@@ -82,12 +82,15 @@ def _comparisons(tools: CaseTools, plan: Plan) -> list[dict]:
         for row in rows:
             arms[row["arm_id"]].add(row["delivery_id"])
         summaries = []
+        arm_results = []
         for arm_id, delivery_ids in arms.items():
             details = []
+            arm_metrics = []
             for key in sorted({delivery_keys[id_] for id_ in delivery_ids}):
                 candidate = placements.get(key)
                 if candidate is None or not cohorts[key].issubset(delivery_ids):
                     continue
+                arm_metrics.append(_decision_metric(candidate, tools.request))
                 primary = _metric(candidate.primary)
                 secondary = _metric(candidate.secondary)
                 secondary_result = {True: "passes", False: "fails", None: "unverified"}[
@@ -102,10 +105,14 @@ def _comparisons(tools: CaseTools, plan: Plan) -> list[dict]:
                 )
             detail = ". ".join(details) or "A matching placement cohort could not be isolated"
             summaries.append(f"{arm_id} ({', '.join(sorted(delivery_ids))}): {detail}.")
+            arm_results.append({
+                "arm_id": arm_id, "delivery_ids": sorted(delivery_ids), "metrics": arm_metrics,
+            })
         results.append({
             "status": "analyzed",
             "comparison_id": comparison_id,
             "arms": list(arms),
+            "arm_results": arm_results,
             "varied": _shared_notes([row["changed_element"] for row in rows]),
             "held_fixed": _shared_notes([row["held_fixed"] for row in rows]),
             "finding": " ".join(summaries) + " Results describe the recorded arms as delivered.",
