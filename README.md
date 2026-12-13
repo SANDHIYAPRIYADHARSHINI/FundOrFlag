@@ -23,6 +23,19 @@ The sample run writes `output/samples/output.csv`, `case_traces.jsonl`, `model_u
 For optional model-assisted explanations, export `OPENAI_API_KEY` and `FUNDORFLAG_MODEL` in your shell and run `python scripts/run_sample.py --mode openai --output-dir output/model-samples`. Set `FUNDORFLAG_INPUT_USD_PER_MILLION` and `FUNDORFLAG_OUTPUT_USD_PER_MILLION` if you want per-call estimated costs. Missing costs and unreported token counts are recorded as unknown. An unsuccessful model response leaves the verified deterministic explanation in place. Budget arithmetic and verification run locally. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
 
+## Render an opening test
+
+The creative output includes original video timestamps and opening test recipes. Install the optional renderer and use the generated sample CSV to export the Starbucks Seattle variant.
+
+```powershell
+python -m pip install -e ".[render]"
+python scripts/run_sample.py
+python scripts/render_test_edit.py --case case_34 --output output/samples/case_34-opening-test.mp4
+```
+
+The renderer uses FFmpeg to trim original footage and keep the audio stream. The new MP4 is generated outside the dataset. [FFmpeg trim filter documentation](https://ffmpeg.org/ffmpeg-filters.html#trim)
+
+
 ## Evaluate a run
 
 Generate the scored development run and replay it against the source data.

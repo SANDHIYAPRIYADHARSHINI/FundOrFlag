@@ -46,9 +46,16 @@ The allocator ranks on a one-sided 95% Poisson score lower bound. Cost and outco
 
 ## Agent and CSV generation
 
-`fundorflag.agent.run_case(case_tools)` builds a verified plan, prepares a structured row, and records evidence, placements, validation status, and explanation mode for the evaluator. It describes the completed comparisons visible at cutoff. Advanced creative inspection and proposed tests are subsequent features. Passing a Responses API adapter enables an optional qualitative sentence on the verified plan without altering its structured fields.
+`fundorflag.agent.run_case(case_tools)` builds a verified plan, prepares a structured row, and records evidence, placements, validation status, and explanation mode for the evaluator. It describes the completed comparisons visible at cutoff. Creative inspection produces served timelines, verified source clips, and storyboards. Experiment design and feasibility are subsequent features. Passing a Responses API adapter enables an optional qualitative sentence on the verified plan without altering its structured fields.
 
 `fundorflag.agent.batch.run_batch(..., sample=True)` writes the CSV, per-case JSONL traces, model usage JSONL, and a run manifest containing the CSV checksum. The CSV writer validates each field against the published layout, checks exact case coverage and budget reconciliation, and atomically replaces the file. Generated outputs are ignored by Git.
+
+
+## Creative evidence and test edits
+
+The creative tools measure the original video stream with PyAV and bind visually reviewed cases to source asset hashes. A reviewed cue only satisfies a signed video clearance when its sampled frame falls inside a report window for that ad and scope available at cutoff. Still-image cues are checked against the served original. The allocator and verifier withhold placements when their explicit current cue cannot be confirmed.
+
+Reported segment intervals remain visible in the creative timeline, with out-of-bounds intervals marked. Source clips and storyboards are constrained to the measured original duration. The agent ranks candidate clip windows by CTA clicks per 100 playbacks and uses this signal to nominate edits for testing. The optional renderer replaces the opening with an equal-length clip and copies the original audio stream. Creative clearance and qualifying outcome evidence control current funding.
 
 
 ## Evaluation

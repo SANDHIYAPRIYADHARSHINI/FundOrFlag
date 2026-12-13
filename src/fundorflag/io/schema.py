@@ -83,11 +83,29 @@ _COMPARISON = _object(
     },
 }
 
+_MILLISECONDS = {"type": "integer", "minimum": 0}
+_COUNT = {"type": "integer", "minimum": 0}
+_CLIP = _object({
+    "source_path": _TEXT, "start_ms": _MILLISECONDS, "end_ms": _MILLISECONDS,
+    "observed_frame_ms": _MILLISECONDS, "observed_detail": _TEXT, "purpose": _TEXT,
+}, ("source_path", "start_ms", "end_ms"))
+_TIMELINE_WINDOW = _object({
+    "source_id": _TEXT, "start_ms": _MILLISECONDS, "end_ms": _MILLISECONDS,
+    "playbacks_at_start": _COUNT, "playbacks_at_end": _COUNT, "cta_clicks": {"type": ["integer", "null"], "minimum": 0},
+    "cta_per_100_starts": {"type": ["number", "null"], "minimum": 0}, "within_original": _BOOL,
+})
+
 _SCHEMAS = {
     "allocations_json": _array(_object(_PLACEMENT | {"allocation_usd": {"type": "number", "exclusiveMinimum": 0}})),
     "decision_metrics_json": _array(_DECISION_METRIC),
     "creative_recommendations_json": _array(_object(
-        {"ad_variant_id": _NULLABLE_TEXT, "element": _TEXT, "proposed_change": _TEXT, "reference": _NULLABLE_TEXT},
+        {
+            "ad_variant_id": _NULLABLE_TEXT, "element": _TEXT, "proposed_change": _TEXT,
+            "reference": _NULLABLE_TEXT, "scope_id": _TEXT, "kind": _TEXT,
+            "source_clip": _CLIP, "source_image": _object({"source_path": _TEXT, "observed_detail": _TEXT}),
+            "storyboard": _array(_CLIP), "timeline": _array(_TIMELINE_WINDOW),
+            "original_duration_ms": _MILLISECONDS, "delivery_id": _TEXT, "proposed_headline": _TEXT,
+        },
         ("ad_variant_id", "element", "proposed_change"),
     )),
     "comparisons_json": _array(_COMPARISON),

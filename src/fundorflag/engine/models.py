@@ -5,6 +5,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
+from fundorflag.features.creative_evidence import Clearance
+
 MetricStatus = Literal["confirmed", "pending", "unavailable", "partial_window", "projected"]
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
@@ -37,6 +39,7 @@ class Candidate:
     score: Decimal | None
     expected_settlement_dates: tuple[date, ...]
     evidence_ids: tuple[str, ...]
+    creative_clearance: Clearance | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -47,6 +50,8 @@ class Candidate:
         blockers = []
         if not self.eligible:
             blockers.append("ineligible_scope")
+        if self.creative_clearance is not None and not self.creative_clearance.approved:
+            blockers.append("creative_clearance_unverified")
         if self.scope_cap_usd == ZERO:
             blockers.append("scope_cap_exhausted")
         if self.ad_cap_usd == ZERO or self.capacity_limit == 0:

@@ -9,6 +9,7 @@ from fundorflag.engine import Plan, build_plan
 from fundorflag.engine.limits import request_shared_ad_cap
 from fundorflag.engine.metrics import build_candidates, meets_secondary_limit
 from fundorflag.engine.models import ZERO
+from fundorflag.features.creative_evidence import media_evidence_ids
 from fundorflag.tools import CaseTools
 
 
@@ -34,7 +35,7 @@ class InvalidPlan(ValueError):
         super().__init__("; ".join(f"{v.code}: {v.detail}" for v in violations))
 
 
-def _evidence_ids(tools: CaseTools) -> set[str]:
+def _evidence_ids(tools: CaseTools, creative_ad_ids: set[str]) -> set[str]:
     request = tools.request
     cutoff = request.as_of.isoformat()
     scope = tools.scope()
@@ -53,7 +54,7 @@ def _evidence_ids(tools: CaseTools) -> set[str]:
         (tools.video_segments(), "segment_report_id"),
     ):
         known.update(row[key] for row in records if row["reported_on"] <= cutoff)
-    return known
+    return known | media_evidence_ids(tools, creative_ad_ids)
 
 
 def _is_currency(amount: Decimal) -> bool:
@@ -146,7 +147,8 @@ def verify_plan(tools: CaseTools, plan: Plan) -> tuple[Violation, ...]:
     for candidate in candidates:
         required.update(candidate.evidence_ids)
     cited = set(plan.evidence_ids)
-    for source_id in sorted(cited - _evidence_ids(tools)):
+    creative_ad_ids = {candidate.ad_id for candidate in candidates if candidate.creative_clearance}
+    for source_id in sorted(cited - _evidence_ids(tools, creative_ad_ids)):
         violations.append(Violation("invalid_evidence_ref", source_id))
     for source_id in sorted(required - cited):
         violations.append(Violation("missing_evidence_ref", source_id))

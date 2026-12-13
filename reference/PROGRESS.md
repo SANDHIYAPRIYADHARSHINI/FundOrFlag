@@ -9,6 +9,7 @@
 | Metrics, eligibility, caps, allocation, and verifier | `feat/02-engine` | Merged into main on GitHub in PR #6. | 2026-12-13 |
 | Agent, JSON validation, and sample output | `feat/03-agent-and-output` | Merged into main on GitHub in PR #7. | 2026-12-13 |
 | Evaluator, usage report, dashboard, and stress tests | `feat/04-evaluator` | Merged into main on GitHub in PR #8. | 2026-12-13 |
-| Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Pushed. Twenty-eight tests passed. All nine overages corrected. Full rerun produced 399 pass, 101 review, and zero fail. Awaiting merge. | 2026-12-13 |
-| Creative analysis and repair | `feat/05-creative-analysis` | Pending shared-cap fix merge | |
-| Remaining features in tier order | One branch per feature | Pending creative analysis | |
+| Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Merged into main on GitHub in PR #9. | 2026-12-13 |
+| Creative analysis and repair | `feat/05-creative-analysis` | Pushed. Thirty-four tests passed. Reviewed 24 originals, corrected nine allocations, and rendered a Seattle opening test. Scored rerun has zero hard failures. Awaiting merge. | 2026-12-13 |
+| A/B experiment planner | `feat/06-ab-experiment-planner` | Pending creative analysis merge. The scored rerun flags 101 missing experiment designs. | |
+| Remaining features in tier order | One branch per feature | Pending experiment planner | |

@@ -6,6 +6,7 @@ from decimal import Decimal
 from operator import eq, ge, gt, le, lt
 from sqlite3 import Row
 
+from fundorflag.features.creative_evidence import creative_clearance
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
 
@@ -102,7 +103,7 @@ def _secondary(
 
 
 def _build_candidate(
-    request: Request,
+    tools: CaseTools,
     key: tuple[str, str],
     scope: Row,
     cap: Row | None,
@@ -110,6 +111,7 @@ def _build_candidate(
     outcomes: dict[str, Row],
     secondary: dict[str, Row],
 ) -> Candidate:
+    request = tools.request
     delivery_ids = [row["delivery_id"] for row in deliveries]
     primary_reports = [outcomes[id_] for id_ in delivery_ids if id_ in outcomes]
     secondary_reports = [secondary[id_] for id_ in delivery_ids if id_ in secondary]
@@ -139,6 +141,10 @@ def _build_candidate(
     source_ids = [request.case_id, key[0], key[1], *delivery_ids]
     if cap is not None:
         source_ids.append(cap["limit_id"])
+    reason = dict(cap).get("reason", "") if cap is not None else ""
+    clearance = creative_clearance(tools, key[0], deliveries, reason) if reason else None
+    if clearance is not None:
+        source_ids.extend(clearance.evidence_ids)
     source_ids.extend(row["report_id"] for row in primary_reports + secondary_reports)
     expected_settlement_dates = tuple(sorted({
         date.fromisoformat(row["settles_on"])
@@ -162,6 +168,7 @@ def _build_candidate(
         score=score,
         expected_settlement_dates=expected_settlement_dates,
         evidence_ids=tuple(dict.fromkeys(source_ids)),
+        creative_clearance=clearance,
     )
 
 
@@ -187,7 +194,7 @@ def build_candidates(tools: CaseTools) -> tuple[Candidate, ...]:
     }
     return tuple(
         _build_candidate(
-            tools.request, key, scopes[key[1]], caps.get(key), deliveries[key], outcomes, secondary
+            tools, key, scopes[key[1]], caps.get(key), deliveries[key], outcomes, secondary
         )
         for key in sorted(deliveries.keys() | caps.keys())
     )
