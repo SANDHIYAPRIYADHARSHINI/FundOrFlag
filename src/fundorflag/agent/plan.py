@@ -1,6 +1,5 @@
 """Turn a verified engine plan into a challenge row and an auditable trace."""
 
-from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -11,25 +10,13 @@ from fundorflag.features.benchmarks import review_benchmark
 from fundorflag.features.comparisons import review_comparisons
 from fundorflag.features.creative import CreativeProposal, plan_creatives
 from fundorflag.features.experiments import ExperimentProposal, plan_experiment
+from fundorflag.features.unlock_budget import budget_review
 from fundorflag.io.output import json_metric, json_number
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
 from fundorflag.verifier import verify_or_repair
 
 from .model import ResponsesModel
-
-_ACTIONS = {
-    "ineligible_scope": "an eligible approval for the scope",
-    "scope_cap_exhausted": "an updated scope cap",
-    "ad_cap_exhausted": "an updated ad limit or capacity",
-    "no_spend_room": "documented spend room",
-    "insufficient_primary_evidence": "settled qualifying outcomes",
-    "secondary_limit_failed": "comparable settled data that meets the secondary limit",
-    "secondary_limit_unverified": "a complete secondary review that meets the limit",
-    "creative_clearance_unverified": "a served asset that confirms the current creative clearance",
-    "nonpositive_conservative_return": "stronger evidence of positive net contribution",
-}
-
 
 @dataclass(frozen=True, slots=True)
 class AgentResult:
@@ -174,9 +161,7 @@ def _booking_rationale(plan: Plan, bookings: tuple[WholeBooking, ...]) -> str:
             if booking.blockers else "clears the booking checks"
         )
         details.append(f"{booking.key[0]} at USD {_amount(booking.price_usd)}: {count} ({status}).")
-    return " ".join((
-        start, *details, f"Leave USD {_amount(plan.unallocated_budget_usd)} unallocated under the one-block limit.",
-    ))
+    return " ".join((start, *details))
 
 
 def _rationale(
@@ -217,26 +202,6 @@ def _rationale(
             start += f" Hold spending on {ads} until the request establishes an effective shared cap."
         else:
             start += f" Apply the shared USD {_amount(shared_cap.amount_usd)} cap to {ads} together."
-    if plan.unallocated_budget_usd:
-        reasons = Counter(blocker for candidate in plan.candidates for blocker in candidate.blockers)
-        evidence = [_ACTIONS[reason] for reason, _ in reasons.most_common(3)]
-        if not evidence:
-            evidence = ["an increase to the available spend ceilings"]
-        next_reports = sorted(
-            (day, candidate.ad_id, candidate.scope_id)
-            for candidate in plan.candidates if candidate.eligible
-            for day in candidate.expected_settlement_dates if day > request.as_of
-        )
-        date_note = ""
-        if next_reports:
-            day, ad_id, scope_id = next_reports[0]
-            timing = " after the decision deadline" if request.decision_deadline and day > request.decision_deadline else ""
-            date_note = f" The next recorded settlement is {ad_id} in {scope_id} on {day.isoformat()}{timing}."
-        cap_note = " Booked placements used their supported spend room." if plan.allocations else ""
-        return (
-            f"{start} Leave USD {_amount(plan.unallocated_budget_usd)} unallocated.{cap_note} "
-            f"Reconsider with {', '.join(evidence)}.{date_note}"
-        )
     return start
 
 
@@ -257,6 +222,9 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         comparisons.append(experiment.item)
     evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap, creatives, experiment, comparison_ids + benchmark_ids)
     rationale = _rationale(request, plan, shared_cap, bookings)
+    review = budget_review(tools, plan, bookings)
+    if review is not None:
+        rationale += " " + review.rationale()
     if benchmark_note:
         rationale += " " + benchmark_note
     if experiment.note:
@@ -320,6 +288,8 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         "initial_violations": [violation.code for violation in verified.initial_violations],
         "explanation_mode": explanation_mode,
     }
+    if review is not None:
+        trace["budget_review"] = review.trace()
     if comparison_ids:
         trace["comparison_reviews"] = [item for item in comparisons if item["status"] == "analyzed"]
     if benchmark_note:

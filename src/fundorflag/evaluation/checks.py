@@ -11,6 +11,7 @@ from fundorflag.features.benchmarks import review_benchmark
 from fundorflag.features.comparisons import review_comparisons
 from fundorflag.features.experiment_terms import quote_slots, result_deadline
 from fundorflag.features.experiments import assess_options, asks_for_experiment, zero_outcome_gate
+from fundorflag.features.unlock_budget import budget_review
 from fundorflag.io import validate_row
 from fundorflag.features.creative_evidence import media_evidence_ids
 from fundorflag.tools import CaseTools
@@ -320,6 +321,15 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
         "Evidence" if violation.code.endswith("evidence_ref") else "Decision",
         violation.code, violation.detail,
     ) for violation in violations)
+    review = budget_review(tools, expected, bookings)
+    expected_review = review.trace() if review is not None else None
+    if trace is not None and trace.get("budget_review") != expected_review:
+        findings.append(Finding("Reasoning", "budget_review_trace", "Budget review disagrees with cutoff-visible constraints."))
+    if review is not None:
+        if review.rationale() not in row["rationale"]:
+            findings.append(Finding("Reasoning", "budget_review_rationale", "State the supported reasons and reconsideration criteria."))
+        for source in sorted({source for hold in review.holds for source in hold.source_ids} - cited):
+            findings.append(Finding("Evidence", "uncited_budget_review_source", source))
     if not violations and bookings is None:
         def objective(plan):
             return sum((candidates[line.key].score or Decimal(0)) * line.amount_usd for line in plan.allocations)
