@@ -7,6 +7,7 @@
 | Implement case-scoped data tools and tests | `feat/01-data-tools-implementation` | Merged into main on GitHub in PR #5. | 2026-12-13 |
 | Review full challenge checkout and record submission requirements | `docs/challenge-requirements` | Merged into main on GitHub in PR #4. | 2026-12-13 |
 | Metrics, eligibility, caps, allocation, and verifier | `feat/02-engine` | Merged into main on GitHub in PR #6. | 2026-12-13 |
-| Agent, JSON validation, and sample output | `feat/03-agent-and-output` | Pushed. Offline CSV and traces generated for all 37 samples. Seventeen tests passed. Awaiting merge. | 2026-12-13 |
-| Evaluator, usage report, and stress tests | `feat/04-evaluator` | Pending agent and output merge | |
+| Agent, JSON validation, and sample output | `feat/03-agent-and-output` | Merged into main on GitHub in PR #7. | 2026-12-13 |
+| Evaluator, usage report, dashboard, and stress tests | `feat/04-evaluator` | Pushed. Twenty-four tests passed. Scored development run produced 399 pass, 92 review, and 9 fail. Awaiting merge. | 2026-12-13 |
+| Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Submission blocker discovered by the evaluator. Pending evaluator merge. | 2026-12-13 |
 | Remaining features in tier order | One branch per feature | Pending evaluator | |

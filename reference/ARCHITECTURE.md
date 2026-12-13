@@ -51,6 +51,13 @@ The allocator ranks on a one-sided 95% Poisson score lower bound. Cost and outco
 `fundorflag.agent.batch.run_batch(..., sample=True)` writes the CSV, per-case JSONL traces, model usage JSONL, and a run manifest containing the CSV checksum. The CSV writer validates each field against the published layout, checks exact case coverage and budget reconciliation, and atomically replaces the file. Generated outputs are ignored by Git.
 
 
+## Evaluation
+
+`fundorflag.evaluation.evaluate_run(dataset_dir, run_dir, sample=...)` reads a generated run, checks artifact checksums and case coverage, and replays the evidence, decision metrics, and verified allocations at the original cutoff. It checks recorded arm membership and source-derived arm metrics, checks stated test prices against the remaining rollout balance, and screens for missing requested creative or experiment content. Creative source interpretation and nuanced prose claims can require human review.
+
+The evaluator emits one verdict per expected case and writes a Markdown case report, a per-model usage report, and a filterable browser dashboard under the run directory's `evaluation/` folder. The original generated CSV remains intact. The command exits with an error on hard failures or run integrity errors after writing the reports.
+
+
 ## Data flow
 
 1. Read the request, campaign brief, budget, constraints, and `as_of` cutoff.
