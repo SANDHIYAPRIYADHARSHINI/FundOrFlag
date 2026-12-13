@@ -102,16 +102,8 @@ def _secondary(
     return Metric(request.secondary_metric, percent, "percent", status), meets, numerator, denominator
 
 
-def _build_candidate(
-    tools: CaseTools,
-    key: tuple[str, str],
-    scope: Row,
-    cap: Row | None,
-    deliveries: list[Row],
-    outcomes: dict[str, Row],
-    secondary: dict[str, Row],
-) -> Candidate:
-    request = tools.request
+def measure_cohort(request: Request, deliveries: list[Row], outcomes: dict[str, Row], secondary: dict[str, Row]):
+    """Calculate qualifying results using exactly the supplied deliveries."""
     delivery_ids = [row["delivery_id"] for row in deliveries]
     primary_reports = [outcomes[id_] for id_ in delivery_ids if id_ in outcomes]
     secondary_reports = [secondary[id_] for id_ in delivery_ids if id_ in secondary]
@@ -130,6 +122,26 @@ def _build_candidate(
     )
     primary, score = _primary(request, count, spend, status)
     secondary_metric, meets, numerator, denominator = _secondary(request, deliveries, secondary_reports)
+
+    return count, spend, primary, score, secondary_metric, meets, numerator, denominator
+
+
+def _build_candidate(
+    tools: CaseTools,
+    key: tuple[str, str],
+    scope: Row,
+    cap: Row | None,
+    deliveries: list[Row],
+    outcomes: dict[str, Row],
+    secondary: dict[str, Row],
+) -> Candidate:
+    request = tools.request
+    count, spend, primary, score, secondary_metric, meets, numerator, denominator = measure_cohort(
+        request, deliveries, outcomes, secondary,
+    )
+    delivery_ids = [row["delivery_id"] for row in deliveries]
+    primary_reports = [outcomes[id_] for id_ in delivery_ids if id_ in outcomes]
+    secondary_reports = [secondary[id_] for id_ in delivery_ids if id_ in secondary]
 
     scope_cap = money(scope["max_spend_usd"])
     ad_cap = money(cap["max_spend_usd"]) if cap is not None else None
