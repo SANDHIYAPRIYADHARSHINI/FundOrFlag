@@ -22,7 +22,7 @@ Tier 3 (stretch; needs inputs outside the dataset, so use clearly labeled MOCK d
 
 | Feature | Tier | Status | Inputs needed | Acceptance criteria |
 | --- | --- | --- | --- | --- |
-| 1. Campaign budget planner | 1 | Pending | Request, brief, eligible scopes, caps, delivery and outcome reports, secondary limit and reports | Recommend ads, placements, and amounts. The verifier accepts the split, all constraints, and the budget balance. |
+| 1. Campaign budget planner | 1 | Engine verified on samples. Agent and output integration pending. | Request, brief, eligible scopes, caps, delivery and outcome reports, secondary limit and reports | Recommend ads, placements, and amounts. The verifier accepts the split, all constraints, and the budget balance. |
 | 5. Creative analysis and repair | 1 | Pending | Original video, segment metrics, brief | Cite clip start and end times measured against the original media. Propose a storyboard and optionally a test edit. |
 | 6. A/B experiment planner | 1 | Pending | Brief, existing tests, experiment cost and timing if supplied | Identify the variable, controls, and decision threshold. Include supplied cost and timing and keep test cost outside unallocated budget. |
 | 7. Comparison reviewer | 1 | Pending | Compared creatives, audience settings, placements, offers, and reports or test records | Flag confounds and check both copy language and audience settings. Grant element-level credit only when isolated. |

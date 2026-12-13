@@ -35,6 +35,15 @@ Construct `fundorflag.tools.Dataset(dataset_path)` as a context manager, then ca
 The case object caches immutable SQL results for repeated tool calls. Pass `include_peers=True` for comparable-evidence candidates. Peer scopes are returned separately from client scopes. Outcome and secondary lookups return the latest snapshot known at the cutoff. Ad limits use the most recent effective record among rows published and in effect by the cutoff. A/B lookups require two visible arms, while reported outcomes can still be pending. The creative tool supplies original asset paths and timestamp evidence for later visual inspection.
 
 
+## Engine and verifier API
+
+Use `fundorflag.verifier.verify_or_repair(case_tools)` to build a verified plan. The optional `proposed` argument validates an existing plan and rebuilds it from source evidence once if it fails. `verify_plan(case_tools, plan)` returns the individual violations.
+
+The engine groups campaign deliveries by ad and scope. It sums the requested qualifying outcome and its associated spend, and checks the requested secondary metric using reviewed counts and the exact case operator. Candidate records include metrics, scope and ad caps, capacity, blockers, source IDs, and any expected settlement dates. Pending or partial evidence keeps funds on hold. Amounts use decimal arithmetic at cent precision, with ad capacity converted at the observed outcome rate and shared scope caps decremented across funded variants.
+
+The allocator ranks on a one-sided 95% Poisson score lower bound. Cost and outcome objectives use the conservative outcomes-per-dollar rate. Net value applies the unit contribution after incentives and subtracts spend. The verifier reconstructs candidate metrics and checks eligibility, evidence IDs and cutoff, ad and scope caps, projected secondary limits, and total budget before output generation.
+
+
 ## Data flow
 
 1. Read the request, campaign brief, budget, constraints, and `as_of` cutoff.
