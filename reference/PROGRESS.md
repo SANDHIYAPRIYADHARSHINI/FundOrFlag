@@ -10,6 +10,7 @@
 | Agent, JSON validation, and sample output | `feat/03-agent-and-output` | Merged into main on GitHub in PR #7. | 2026-12-13 |
 | Evaluator, usage report, dashboard, and stress tests | `feat/04-evaluator` | Merged into main on GitHub in PR #8. | 2026-12-13 |
 | Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Merged into main on GitHub in PR #9. | 2026-12-13 |
-| Creative analysis and repair | `feat/05-creative-analysis` | Pushed. Thirty-four tests passed. Reviewed 24 originals, corrected nine allocations, and rendered a Seattle opening test. Scored rerun has zero hard failures. Awaiting merge. | 2026-12-13 |
-| A/B experiment planner | `feat/06-ab-experiment-planner` | Pending creative analysis merge. The scored rerun flags 101 missing experiment designs. | |
-| Remaining features in tier order | One branch per feature | Pending experiment planner | |
+| Creative analysis and repair | `feat/05-creative-analysis` | Merged into main on GitHub in PR #10. | 2026-12-13 |
+| A/B experiment planner | `feat/06-ab-experiment-planner` | Pushed. Forty-one tests passed. Generated 97 scored proposals and resolved the experiment-design reviews. Awaiting merge. | 2026-12-13 |
+| Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Submission blocker. The scored evaluator found 10 cases where the allocator split a signed whole-block booking. Pending experiment planner merge. | 2026-12-13 |
+| Remaining features in tier order | One branch per feature | Comparison reviewer follows the indivisible-booking fix | |

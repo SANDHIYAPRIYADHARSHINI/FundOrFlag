@@ -7,6 +7,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Allocation, Candidate, Metric, build_plan
 from fundorflag.engine.limits import request_shared_ad_cap
+from fundorflag.features.experiment_terms import quote_slots, result_deadline
+from fundorflag.features.experiments import assess_options, asks_for_experiment, zero_outcome_gate
 from fundorflag.io import validate_row
 from fundorflag.features.creative_evidence import media_evidence_ids
 from fundorflag.tools import CaseTools
@@ -15,28 +17,10 @@ from fundorflag.verifier import verify_plan
 
 from .creative import check_creative
 
-_TEST_REQUEST = re.compile(
-    r"\b(?:propose|recommend|draft|design|sketch|plan|specify|outline|set up)\b"
-    r"[^.!?]{0,115}\b(?:test|experiment|a/b|two arms?|follow-up|comparison)\b", re.IGNORECASE,
-)
 _CREATIVE_REQUEST = re.compile(
     r"\b(?:propose|recommend|design|sketch|draft|make|write|describe|outline|give)\b"
     r"[^.!?]{0,75}\b(?:storyboard|creative brief|new creative|video edit|opening edit|opening shot|"
     r"opening-shot|opening cut|new opener|new headline|new caption|testable sentence|test edit)\b",
-    re.IGNORECASE,
-)
-_TEST_DUE = re.compile(
-    r"\b(?:test|experiment|comparison|result|reports?|settle)\b[^.!?]{0,65}"
-    r"\b(?:deadline|by \d|by [A-Z][a-z]+ \d|\bwithin \d+ (?:hours?|days?))\b",
-    re.IGNORECASE,
-)
-_PER_ARM_PRICE = re.compile(
-    r"\$\s*(\d+(?:\.\d+)?)[\s-]*(?:of media\s+)?(?:for\s+)?(?:per|each)[\s-]+arm",
-    re.IGNORECASE,
-)
-_ONE_TIME_FEE = re.compile(
-    r"(?:\$\s*(\d+(?:\.\d+)?)\s*(?:one[- ]time|setup|production|creative)\s+fee"
-    r"|(?:one[- ]time|setup|production|creative)\s+\$\s*(\d+(?:\.\d+)?)\s+(?:setup\s+)?fee)",
     re.IGNORECASE,
 )
 _CLAIM_NUMBER = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?!\w|\.\d)")
@@ -189,10 +173,84 @@ def _arm_findings(entry, records, cohorts, candidates, request) -> list[Finding]
     return findings
 
 
-def _comparison_findings(
-    tools: CaseTools, row: dict, cited: set[str], candidates: dict[tuple[str, str], Candidate]
+def _experiment_findings(
+    tools: CaseTools, row: dict, trace: dict | None, proposals: list[dict],
+    cited: set[str], candidates: dict[tuple[str, str], Candidate],
 ) -> list[Finding]:
     request = tools.request
+    gate = zero_outcome_gate(tools)
+    quotes = quote_slots(request, tools.scope().active_ad_limits)
+    needs_design = asks_for_experiment(request.question) or bool(quotes) or gate is not None
+    findings = []
+    if gate is not None:
+        observed_gate = trace.get("experiment_gate", {}) if trace else {}
+        if observed_gate.get("state") != gate.state or observed_gate.get("count") != gate.count:
+            findings.append(Finding("Evidence", "experiment_gate_trace", "The trace disagrees with the settled-zero check."))
+        if set(gate.evidence_ids) - cited:
+            findings.append(Finding("Evidence", "experiment_gate_sources", "The measured-zero gate needs its current cohort sources."))
+        if gate.state != "settled_zero":
+            if proposals:
+                findings.append(Finding("Reasoning", "experiment_gate", "The eligible cohort has not settled at zero."))
+            return findings
+
+    if not proposals:
+        if needs_design:
+            findings.append(Finding("Reasoning", "missing_test_design", "The request asks for an experiment design.", review=True))
+        return findings
+    if len(proposals) != 1:
+        findings.append(Finding("Reasoning", "multiple_experiments", "Choose one controlled follow-up for this case."))
+    if trace is not None and trace.get("proposed_experiment") != proposals[0]:
+        findings.append(Finding("Evidence", "trace_experiment", "The trace and CSV describe different experiments."))
+
+    remaining = Decimal(row["unallocated_budget_usd"])
+    options, selected = assess_options(quotes, remaining, request)
+    deadline = result_deadline(request)
+    for proposal in proposals:
+        if len(proposal["arms"]) != 2 or len(proposal["varied"]) != 1 or not proposal["held_fixed"]:
+            findings.append(Finding("Reasoning", "incomplete_test_design", "Use two arms, one changed element, and stated controls."))
+        control = proposal.get("control")
+        if control:
+            key = control["ad_variant_id"], control["scope"]["scope_id"]
+            candidate = candidates.get(key)
+            if candidate is None or not candidate.eligible or (
+                candidate.creative_clearance is not None and not candidate.creative_clearance.approved
+            ):
+                findings.append(Finding("Decision", "invalid_test_control", f"{key[0]} in {key[1]} is not a supported control."))
+            if gate is not None and key != (gate.ad_id, gate.scope_id):
+                findings.append(Finding("Reasoning", "wrong_gated_test_control", "The control is not the named settled-zero variant."))
+            if quotes and quotes[0].ad_id and key != (quotes[0].ad_id, quotes[0].scope_id):
+                findings.append(Finding("Reasoning", "wrong_quoted_test_control", "The signed quote applies to another control."))
+        if "estimated_cost_usd" in proposal:
+            cost = Decimal(str(proposal["estimated_cost_usd"]))
+            balance = Decimal(str(proposal["available_for_test_usd"]))
+            if remaining != balance or proposal["fits_budget"] != (cost <= balance):
+                findings.append(Finding("Reasoning", "test_budget", "Test feasibility must use the post-rollout balance."))
+        if options:
+            for option in options:
+                if option["source_id"] not in cited:
+                    findings.append(Finding("Evidence", "uncited_test_quote", option["source_id"]))
+            if proposal.get("test_options") != options:
+                findings.append(Finding("Reasoning", "test_quote_details", "Quoted cost, sample, or timing differs from the source-derived slot."))
+            if proposal.get("selected_option") != selected:
+                findings.append(Finding("Reasoning", "test_slot_choice", "Use the largest feasible slot or defer all slots."))
+            representative = next((item for item in options if item["name"] == selected), None)
+            if representative is None:
+                representative = min(options, key=lambda item: (
+                    item.get("result_on") or "9999-12-31", Decimal(str(item["estimated_cost_usd"])),
+                ))
+            if proposal.get("estimated_cost_usd") != representative["estimated_cost_usd"]:
+                findings.append(Finding("Reasoning", "test_cost", "The test estimate disagrees with the applicable quote."))
+            if proposal.get("fits_deadline") != representative.get("fits_deadline"):
+                findings.append(Finding("Reasoning", "test_timing", "The readout assessment disagrees with the quoted enrollment and calendar."))
+        if deadline and ("fits_deadline" not in proposal or proposal.get("result_deadline") != deadline.isoformat()):
+            findings.append(Finding("Reasoning", "missing_test_timing", "Include the requested result deadline and whether the test can meet it."))
+    return findings
+
+
+def _comparison_findings(
+    tools: CaseTools, row: dict, cited: set[str], candidates: dict[tuple[str, str], Candidate],
+    trace: dict | None,
+) -> list[Finding]:
     observed = defaultdict(list)
     cohorts = defaultdict(set)
     for delivery in tools.deliveries():
@@ -216,7 +274,7 @@ def _comparison_findings(
             findings.append(Finding("Evidence", "uncited_comparison", id_))
         if any(arm not in entry["finding"] for arm in entry["arms"]):
             findings.append(Finding("Reasoning", "missing_arm_results", f"{id_} needs a reported result for each arm."))
-        findings.extend(_arm_findings(entry, records, cohorts, candidates, request))
+        findings.extend(_arm_findings(entry, records, cohorts, candidates, tools.request))
         varied = " ".join(record["changed_element"] for record in records).casefold()
         if _CAUSAL.search(entry["finding"]) and (
             len(entry["varied"]) != 1 or "changed in both" in varied or "multiple" in varied
@@ -226,37 +284,29 @@ def _comparison_findings(
     for id_ in sorted(observed.keys() - seen):
         findings.append(Finding("Reasoning", "missing_completed_comparison", id_, review=True))
 
-    question = request.question
-    if _TEST_REQUEST.search(question) and not proposals:
-        findings.append(Finding("Reasoning", "missing_test_design", "The request asks for an experiment design.", review=True))
-    if _CREATIVE_REQUEST.search(question) and not row["creative_recommendations_json"]:
+    if _CREATIVE_REQUEST.search(tools.request.question) and not row["creative_recommendations_json"]:
         findings.append(Finding("Reasoning", "missing_creative_recommendation", "The request asks for a creative recommendation.", review=True))
-
-    remaining = Decimal(row["unallocated_budget_usd"])
-    per_arm = _PER_ARM_PRICE.search(question)
-    fee = _ONE_TIME_FEE.search(question)
-    for proposal in proposals:
-        if not proposal["varied"] or not proposal["held_fixed"]:
-            findings.append(Finding("Reasoning", "incomplete_test_design", "Proposed tests need a change and controls."))
-        if "estimated_cost_usd" in proposal:
-            cost = Decimal(str(proposal["estimated_cost_usd"]))
-            balance = Decimal(str(proposal["available_for_test_usd"]))
-            if remaining != balance or proposal["fits_budget"] != (cost <= balance):
-                findings.append(Finding("Reasoning", "test_budget", "Test feasibility must use the post-rollout balance."))
-            if per_arm:
-                expected_cost = Decimal(per_arm.group(1)) * len(proposal["arms"])
-                if fee:
-                    expected_cost += Decimal(next(value for value in fee.groups() if value is not None))
-                if cost != expected_cost:
-                    findings.append(Finding("Reasoning", "test_cost", "The test estimate disagrees with the quoted arm prices."))
-        elif per_arm:
-            findings.append(Finding("Reasoning", "missing_test_cost", "Include the quoted arm prices in the test estimate."))
-        if _TEST_DUE.search(question) and "fits_deadline" not in proposal:
-            findings.append(Finding("Reasoning", "missing_test_timing", "Explain whether delivery and reporting fit the requested test deadline."))
-
+    findings.extend(_experiment_findings(tools, row, trace, proposals, cited, candidates))
     for recommendation in row["creative_recommendations_json"]:
         findings.extend(Finding("Reasoning", code, detail) for code, detail in check_creative(tools, recommendation, cited))
     return findings
+
+
+def _booking_check(tools: CaseTools, allocations: tuple[Allocation, ...]) -> Finding | None:
+    """Detect rollout bookings that violate an explicit signed whole-block instruction."""
+    if "book at most one complete block" not in tools.request.question.casefold():
+        return None
+    quotes = {
+        (row["ad_id"], row["scope_id"]): Decimal(str(row["max_spend_usd"]))
+        for row in tools.scope().active_ad_limits
+        if row["max_spend_usd"] is not None and "signed indivisible booking" in row["reason"].casefold()
+    }
+    if len(allocations) > 1 or any(line.amount_usd != quotes.get(line.key) for line in allocations):
+        return Finding(
+            "Decision", "indivisible_booking",
+            "The signed rollout allows at most one placement at its full block price.",
+        )
+    return None
 
 
 def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
@@ -302,12 +352,15 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
             "Decision", "shared_cap_review", "The request names a shared ad cap without a verified amount at cutoff.",
             review=True,
         ))
+    booking = _booking_check(tools, submitted.allocations)
+    if booking:
+        findings.append(booking)
     violations = verify_plan(tools, submitted)
     findings.extend(Finding(
         "Evidence" if violation.code.endswith("evidence_ref") else "Decision",
         violation.code, violation.detail,
     ) for violation in violations)
-    if not violations:
+    if not violations and booking is None:
         def objective(plan):
             return sum((candidates[line.key].score or Decimal(0)) * line.amount_usd for line in plan.allocations)
 
@@ -316,5 +369,5 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
                 "Decision", "weaker_supported_allocation",
                 "An eligible allocation has a higher conservative objective value.", review=True,
             ))
-    findings.extend(_comparison_findings(tools, row, cited, candidates))
+    findings.extend(_comparison_findings(tools, row, cited, candidates, trace))
     return Verdict(request.case_id, tuple(findings), len(cited), len(metrics), len(submitted.allocations))
