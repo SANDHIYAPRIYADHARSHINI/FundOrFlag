@@ -72,7 +72,7 @@ The offline development runs passed the local evaluator for all 37 sample and 50
 
 ## Build the animated dashboard
 
-The dashboard uses the Velaris WebGL background when the optional React bundle is available. From the checkout, install Node.js 20.19+ or 22.12+ and run:
+The dashboard, case evidence, and browser reports use a dark theme with a full-page Velaris backdrop when the optional React bundle is available. From the checkout, install Node.js 20.19+ or 22.12+ and run:
 
 ```powershell
 npm ci --prefix app
@@ -80,7 +80,7 @@ npm run build --prefix app
 python evaluation/main.py --run-dir output/scored --split scored
 ```
 
-Open `output/scored/evaluation/dashboard.html` or load that report through the local preview. The dashboard uses a static header with no frontend build or WebGL support. The animation pauses offscreen and honors reduced-motion settings.
+Open `output/scored/evaluation/dashboard.html` or load that report through the local preview. A static dark backdrop is available without the frontend build or WebGL support. The animation pauses offscreen and honors reduced-motion settings.
 
 The Vite application is in `app/`. Reusable components reside in `app/components/ui/`, including `velaris.tsx`. The `ui` alias in `app/components.json` keeps shadcn-generated imports consistent. The Tailwind entry point is `app/styles/dashboard.css`. To add a shadcn component, run `npx shadcn@latest add <component>` from `app/`. [shadcn Vite setup](https://ui.shadcn.com/docs/installation/vite) ? [Tailwind Vite setup](https://tailwindcss.com/docs/installation/using-vite)
 
