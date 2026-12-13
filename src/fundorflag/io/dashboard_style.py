@@ -6,9 +6,9 @@ from pathlib import Path
 from .output import atomic_text
 
 BASE_STYLES = """
-:root{color-scheme:dark;--ink:#f3f0ff;--muted:#beb7d5;--paper:#151226e8;--raised:#1b1632ed;--canvas:#0e0b1a;--line:#c3a8ff30;--accent:#c2aeff;--soft:#2d2252;--good:#8ee1ba;--warn:#ffca82;--bad:#ff9aaf;--input:#100d20;font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+:root{color-scheme:dark;--ink:#f3f0ff;--muted:#beb7d5;--paper:#151226d6;--raised:#1b1632ed;--canvas:#0e0b1a;--line:#c3a8ff30;--accent:#c2aeff;--soft:#2d2252;--good:#8ee1ba;--warn:#ffca82;--bad:#ff9aaf;--input:#100d20;font:16px/1.55 "Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;isolation:isolate;background:radial-gradient(ellipse at 86% 15%,#29204b,transparent 70%),radial-gradient(ellipse at 5% 80%,#211533,transparent 65%),var(--canvas);color:var(--ink)}
+body{margin:0;min-height:100vh;isolation:isolate;background:radial-gradient(ellipse at 5% 10%,#302659,transparent 66%),radial-gradient(ellipse at 95% 18%,#35204f,transparent 64%),radial-gradient(ellipse at 85% 85%,#292047,transparent 65%),var(--canvas);color:var(--ink)}
 [hidden]{display:none!important}
 a{color:var(--accent);text-underline-offset:.2em}
 :focus-visible{outline:3px solid #c2aeff;outline-offset:3px}
@@ -29,7 +29,7 @@ ul{padding-left:1.2rem}
 .topnav a,.button{border:1px solid var(--line);background:var(--paper);padding:.48rem .83rem;border-radius:.55rem;color:var(--ink);text-decoration:none;font-size:.88rem;font-weight:650;white-space:nowrap}
 .topnav a:hover,.button:not(:disabled):hover{border-color:#9b7df0;background:var(--soft)}
 main.shell{padding-block:1.8rem 3.75rem}
-.hero{position:relative;isolation:isolate;overflow:hidden;background:#171126cf;color:var(--ink);border:1px solid var(--line);border-radius:1.25rem;padding:clamp(1.35rem,4vw,2.65rem);box-shadow:0 18px 42px #08061566}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:#171126a8;color:var(--ink);border:1px solid var(--line);border-radius:1.25rem;padding:clamp(1.35rem,4vw,2.65rem);box-shadow:0 18px 42px #08061566}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 92% 0%,#6b49b344,transparent 65%),linear-gradient(120deg,#1c15353b,#33245044)}
 .hero p{color:#ded9f7;margin-top:.65rem}
 .eyebrow{display:block;font-size:.72rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:#ac9dff;margin-bottom:.65rem}

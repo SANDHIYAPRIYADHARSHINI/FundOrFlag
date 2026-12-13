@@ -10,11 +10,11 @@
 }
 
 .velaris-backdrop canvas {
-  opacity: 0.82;
+  opacity: 0.94;
 }
 
 .velaris-shade {
-  background: linear-gradient(115deg, #130d2a55 7%, #17112c33 52%, #190e3280);
+  background: linear-gradient(115deg, #130d2a26, #17112c18 52%, #190e322b);
 }
 
 .velaris-backdrop canvas[hidden] + div .velaris-shade {

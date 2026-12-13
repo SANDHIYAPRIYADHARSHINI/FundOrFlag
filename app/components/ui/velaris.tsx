@@ -51,30 +51,24 @@ float snoise(vec2 v){
 
 void main() {
   vec2 uv = vUv;
-  float ratio = u_resolution.x / u_resolution.y;
-  vec2 p = uv - 0.5;
-  p.x *= ratio;
+  float ratio = clamp(u_resolution.x / u_resolution.y, 0.45, 2.4);
+  float stretch = sqrt(ratio);
+  vec2 p = (uv - 0.5) * vec2(stretch, 1.0 / stretch);
+  float t = u_time * 0.12;
 
-  float t = u_time * 0.1;
+  float n1 = snoise(p * 2.2 + vec2(t * 0.23, -t * 0.16));
+  float n2 = snoise(p * 3.1 + vec2(-t * 0.18, t * 0.26) + n1 * 0.2);
+  float n3 = snoise(p * 4.4 + vec2(t * 0.12, t * 0.17) + n2 * 0.15);
 
-  float n1 = snoise(p * 0.4 + vec2(t * 0.2, -t * 0.3));
-  float n2 = snoise(p * 0.55 + vec2(-t * 0.15, t * 0.25) + n1 * 0.25);
-  float n3 = snoise(p * 0.75 + vec2(t * 0.1, -t * 0.2) + n2 * 0.2);
+  // Stretch softly warped bands from one edge of the viewport to the other.
+  float phase = (uv.x * 0.65 + uv.y) * 9.0 + n1 * 1.6 + t * 0.45;
+  float bands = 0.5 + 0.5 * sin(phase);
+  float ribbons = smoothstep(0.56, 1.0, bands);
 
-  vec3 col = u_bg;
-
-  float dist = length(p) * 1.5;
-  float vignette = 1.0 - smoothstep(0.3, 1.2, dist);
-
-  col = mix(col, u_colors[0], smoothstep(-0.2, 0.5, n1) * 0.85);
-  col = mix(col, u_colors[1], smoothstep(-0.1, 0.6, n2) * 0.7);
-  col = mix(col, u_colors[2], smoothstep(-0.3, 0.4, n3) * 0.6);
-  col = mix(col, u_colors[3], smoothstep(0.0, 0.7, n1 * n2) * 0.5);
-
-  float glow = (1.0 - smoothstep(0.0, 0.8, dist)) * 0.3;
-  col += u_colors[1] * glow;
-
-  col = mix(col * 0.2, col, vignette);
+  vec3 col = mix(u_bg, u_colors[0], 0.34 + 0.32 * smoothstep(-0.6, 0.6, n1));
+  col = mix(col, u_colors[1], 0.4 * ribbons);
+  col = mix(col, u_colors[2], 0.21 * smoothstep(-0.25, 0.55, n2));
+  col = mix(col, u_colors[3], 0.24 * smoothstep(-0.4, 0.6, n3));
 
   float grain = fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453 + u_time);
   col += (grain - 0.5) * u_grain * 0.1;
