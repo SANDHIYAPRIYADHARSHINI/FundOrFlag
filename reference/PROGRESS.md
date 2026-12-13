@@ -12,6 +12,7 @@
 | Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Merged into main on GitHub in PR #9. | 2026-12-13 |
 | Creative analysis and repair | `feat/05-creative-analysis` | Merged into main on GitHub in PR #10. | 2026-12-13 |
 | A/B experiment planner | `feat/06-ab-experiment-planner` | Merged into main on GitHub in PR #11. | 2026-12-13 |
-| Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Pushed. Corrected all 10 whole-block plans. 44 tests passed. Local evaluator passed all 37 sample and 500 scored cases. Awaiting merge. | 2026-12-13 |
-| Comparison reviewer | `feat/07-comparison-reviewer` | Next after the indivisible-booking fix merges. | |
+| Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Merged into main on GitHub in PR #12. | 2026-12-13 |
+| Comparison reviewer | `feat/07-comparison-reviewer` | Pushed. Reviewed 96 scored comparisons and 57 requested benchmarks. Passed 49 tests and all 537 local evaluations. Awaiting merge. | 2026-12-13 |
+| Unlock the budget | `feat/08-unlock-budget` | Next after the comparison reviewer merges. | |
 | Remaining features in tier order | One branch per feature | Continue in the documented tier order. | |

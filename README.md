@@ -36,6 +36,12 @@ python scripts/render_test_edit.py --case case_34 --output output/samples/case_3
 The renderer uses FFmpeg to trim original footage and keep the audio stream. The new MP4 is generated outside the dataset. [FFmpeg trim filter documentation](https://ffmpeg.org/ffmpeg-filters.html#trim)
 
 
+## Review comparisons
+
+Completed comparisons cite the delivered arms and report the qualifying outcome and secondary limit for each cohort. The reviewer checks audience, placement, offer, served copy, CTA, and media before granting credit to one change. Multi-delivery arms are pooled only when the assignment audit and measurements support it. Language checks compare the served copy with the recorded audience locale. Copy language detection covers the English, Spanish, Marathi, and Telugu patterns in the supplied catalog and can return unknown.
+
+When a request names a benchmark extract, the review explains whether its offer, audience, placement, metric definition, and reporting window support a target. A mismatched peer creative can still supply an idea for a client test.
+
 ## Evaluate a run
 
 Generate the scored development run and replay it against the source data.
