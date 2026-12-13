@@ -13,6 +13,8 @@
 | Creative analysis and repair | `feat/05-creative-analysis` | Merged into main on GitHub in PR #10. | 2026-12-13 |
 | A/B experiment planner | `feat/06-ab-experiment-planner` | Merged into main on GitHub in PR #11. | 2026-12-13 |
 | Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Merged into main on GitHub in PR #12. | 2026-12-13 |
-| Comparison reviewer | `feat/07-comparison-reviewer` | Pushed. Reviewed 96 scored comparisons and 57 requested benchmarks. Passed 49 tests and all 537 local evaluations. Awaiting merge. | 2026-12-13 |
-| Unlock the budget | `feat/08-unlock-budget` | Next after the comparison reviewer merges. | |
+| Comparison reviewer | `feat/07-comparison-reviewer` | Merged into main on GitHub in PR #15. | 2026-12-13 |
+| Unlock the budget | `feat/08-unlock-budget` | Pushed. Explained 26 sample and 157 scored holds. All 53 tests and 537 local evaluations passed. Awaiting merge. | 2026-12-13 |
+| Apply fixed-cohort worst-case routing bounds | `fix/bounded-secondary-audit` | Pending. Cases 642 and 643 specify opposite worst-case eligibility outcomes for the Spanish placement. Complete before packaging. | |
+| Evidence explorer | `feat/09-evidence-explorer` | Next Tier 1 feature. | |
 | Remaining features in tier order | One branch per feature | Continue in the documented tier order. | |

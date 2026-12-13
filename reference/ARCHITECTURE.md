@@ -65,6 +65,10 @@ Experiment proposals use the request, the approved control placement, and creati
 The planner reads test prices and enrollment from the active signed note when present. It computes the readout from the start date plus complete delivery days and review days. When multiple slots meet the budget, enrollment, and readout constraints, the planner favors the larger required sample. Experiment costs and any shortfall are reported with the proposal. The verified rollout balance is separate.
 
 
+## Unallocated budget
+
+The explanation uses the verified allocations to detect binding scope caps, ad limits, remaining capacity, request-level shared caps, and one-block restrictions. Ineligible placements and missing primary, secondary, or creative evidence have placement-specific actions. Use only settlement dates visible at cutoff and flag dates after the decision deadline. The CSV includes the short explanation. The trace records every action and supporting source ID, which the evaluator replays.
+
 ## Evaluation
 
 `fundorflag.evaluation.evaluate_run(dataset_dir, run_dir, sample=...)` reads a generated run, checks artifact checksums and case coverage, and replays the evidence, decision metrics, and verified allocations at the original cutoff. It checks recorded arm membership and source-derived arm metrics, checks stated test prices against the remaining rollout balance, and screens for missing requested creative or experiment content. Creative source interpretation and nuanced prose claims can require human review.

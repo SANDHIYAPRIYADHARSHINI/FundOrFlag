@@ -42,6 +42,10 @@ Completed comparisons cite the delivered arms and report the qualifying outcome 
 
 When a request names a benchmark extract, the review explains whether its offer, audience, placement, metric definition, and reporting window support a target. A mismatched peer creative can still supply an idea for a client test.
 
+## Explain unallocated budget
+
+For a positive rollout balance, the rationale shows the applicable cap or evidence hold and the next action. The matching case trace has a `budget_review` with all placement-level holds, supporting IDs, and recorded settlement dates. The evaluator rechecks the explanation against source evidence and the verified spend.
+
 ## Evaluate a run
 
 Generate the scored development run and replay it against the source data.
