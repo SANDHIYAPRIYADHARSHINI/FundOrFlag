@@ -52,4 +52,4 @@ CSV column order follows the supplied specification.
 | `evidence_refs_json` | Source IDs for cited evidence and numerical claims |
 | `rationale` | Explanation of funding, rejected options, and evidence that could change the plan |
 
-The exact nested JSON schemas will come from the supplied `output_json.md`. Add field types, required keys, and validators once the guide is available.
+The supplied `dataset/output_json.md` defines the nested fields. JSON cells hold arrays of objects. Metric statuses distinguish settled values, pending results, unavailable data, partial windows, and forecasts. The output writer and verifier must implement these fields and validate case coverage.

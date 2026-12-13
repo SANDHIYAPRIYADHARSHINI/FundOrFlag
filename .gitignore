@@ -35,3 +35,12 @@ tmp/
 *.tmp
 *.temp
 *~
+
+# Local HackerRank submission artifacts and transcript staging
+/output.csv
+/code.zip
+/chat_transcript.zip
+/agent-trace.zip
+/agent-trace/
+/submission-stage/
+/log.txt
