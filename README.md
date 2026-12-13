@@ -23,6 +23,20 @@ The sample run writes `output/samples/output.csv`, `case_traces.jsonl`, `model_u
 For optional model-assisted explanations, export `OPENAI_API_KEY` and `FUNDORFLAG_MODEL` in your shell and run `python scripts/run_sample.py --mode openai --output-dir output/model-samples`. Set `FUNDORFLAG_INPUT_USD_PER_MILLION` and `FUNDORFLAG_OUTPUT_USD_PER_MILLION` if you want per-call estimated costs. Missing costs and unreported token counts are recorded as unknown. An unsuccessful model response leaves the verified deterministic explanation in place. Budget arithmetic and verification run locally. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
 
+## Evaluate a run
+
+Generate the scored development run and replay it against the source data.
+
+```powershell
+python scripts/run_all.py
+python evaluation/main.py --run-dir output/scored --split scored
+```
+
+To replay the sample CSV, use `python evaluation/main.py --run-dir output/samples --split sample`. The evaluator writes `evaluation.md`, `usage_report.md`, and a filterable `dashboard.html` in the run's `evaluation/` folder. The reported call, token, and cost totals are tied to the run's manifest. A failure exit leaves the reports available for debugging.
+
+The scored development baseline has known shared-cap failures and cases that still need creative or experiment work. Regenerate and reevaluate the scored CSV after fixes before preparing submission artifacts.
+
+
 ## Run the tests
 
 After installing the package with Python 3.11 or newer, run the tests from the repository root. Set `FUNDORFLAG_DATASET` to include the official dataset integration tests.

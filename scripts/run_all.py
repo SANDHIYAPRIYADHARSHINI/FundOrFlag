@@ -1,4 +1,6 @@
-"""Run the full campaign dataset and write the output CSV."""
+"""Generate the scored campaign plans."""
+
+from fundorflag.agent.cli import run_command
 
 if __name__ == "__main__":
-    raise SystemExit("This entry point is reserved for a later feature branch.")
+    run_command(sample=False)
