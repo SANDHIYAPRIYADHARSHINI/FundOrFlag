@@ -18,3 +18,7 @@ The solution README needs setup and run commands for the CSV and evaluator, comp
 - Capture the scored agent's retrieval and decision traces for the full run. The evaluator checks the correct brief, scope, and cutoff, recomputes metrics from source evidence, evaluates creative and comparison claims and test feasibility, and verifies the final plan against the objective, eligibility, caps, budget, and secondary limit.
 - Write one verdict per scored `case_id` with reasons and relevant steps to `evaluation/evaluation.md`. The four starter files under the supplied `code/` were empty. The evaluator and report generation need to be implemented.
 - Generate `evaluation/usage_report.md` from the run that produced the submitted CSV. Include providers, models, calls, input and output tokens, totals, averages per request, estimated total cost, and estimated cost per request. Include per-model and aggregate totals for multiple models.
+
+## Package from the FundOrFlag checkout
+
+Install the project dependencies, then run `python scripts/package_zip.py --dataset <kickoff-dataset-path>`. The script runs the deterministic scored planner and evaluator, stages the runnable files, and writes `output.csv` and `code.zip` at the repository root. The generated CSV can be reproduced by extracting the ZIP and running the command in its README. Build the transcript archive separately from the reviewed development transcript and coding-session exports.
