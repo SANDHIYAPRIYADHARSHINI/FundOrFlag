@@ -1,0 +1,26 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+.velaris-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.velaris-backdrop canvas {
+  opacity: 0.82;
+}
+
+.velaris-shade {
+  background: linear-gradient(115deg, #130d2a55 7%, #17112c33 52%, #190e3280);
+}
+
+.velaris-backdrop canvas[hidden] + div .velaris-shade {
+  display: none;
+}
+
+.velaris-toggle {
+  min-height: 2rem;
+}

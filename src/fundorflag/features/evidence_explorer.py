@@ -9,20 +9,32 @@ from re import fullmatch
 
 from fundorflag.engine import build_plan
 from fundorflag.engine.limits import request_shared_ad_cap
+from fundorflag.io.dashboard_style import BASE_STYLES, backdrop_markup, brand_bar
 from fundorflag.io.output import atomic_text
 
 _STYLE = """
-:root { font: 16px system-ui,sans-serif; color: #182d26; background: #eef3ee; }
-body { margin: 0; } header { background: #15342a; color: #f6fcf7; padding: 1.5rem; }
-header div, main { max-width: 70rem; margin: auto; } main { padding: 1rem; }
-a { color: #14563f; } header a { color: #e0f5e8; } h1 { margin: .75rem 0 .25rem; }
-section { background: white; padding: 1rem; border: 1px solid #cbdace; border-radius: .65rem; margin: 1rem 0; }
-h2 { margin-top: 0; } summary { cursor: pointer; font-weight: 650; padding: .65rem 0; }
-details { border-top: 1px solid #d9e4dc; } dl { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; gap: .5rem; }
-dd { margin: 0; overflow-wrap: anywhere; } li { margin-bottom: .65rem; overflow-wrap: anywhere; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-:target { background: #e1f3df; } :focus-visible { outline: 2px solid #0b6849; }
-@media (max-width: 36rem) { dl { grid-template-columns: 1fr; } dd { margin-bottom: .5rem; } }
+.hero.case{padding-block:1.65rem}
+.case h1{font-size:clamp(2rem,4vw,3.15rem)}
+.case-nav{display:flex;gap:.65rem;flex-wrap:wrap;margin:1rem 0}
+.summary-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin:1rem 0}
+.receipt{padding:1.15rem 1.35rem;margin-bottom:1rem}
+.receipt p{line-height:1.75}
+.receipt h2{margin-bottom:.55rem}
+.case-panel{padding:1.15rem 1.35rem;margin:1rem 0;scroll-margin-top:1rem}
+.accordion{border:1px solid var(--line);border-radius:.7rem;margin-top:.6rem;overflow:hidden;scroll-margin-top:1rem}
+.accordion summary{font-weight:730;padding:.75rem .8rem;background:var(--raised);overflow-wrap:anywhere}
+.accordion.funded summary{background:#1c382f;color:var(--good)}
+.accordion p{padding:.65rem .85rem;overflow-wrap:anywhere}
+.accordion a{font-size:.88rem}
+.accordion dl{display:grid;grid-template-columns:minmax(9rem,1fr) 2.4fr;gap:.48rem .9rem;padding:.7rem .85rem;border-block:1px solid var(--line);font-size:.89rem}
+.accordion dt{color:var(--muted)}
+.accordion dd{margin:0;overflow-wrap:anywhere}
+.accordion:target{border-color:#8272e3;box-shadow:0 0 0 2px #6f509ab0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 .85rem}
+li{margin-bottom:.55rem;overflow-wrap:anywhere}
+.source-filter{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;color:var(--muted);font-size:.84rem;margin:.8rem 0}
+.source-filter input{flex:1;min-width:10rem;border:1px solid var(--line);border-radius:.5rem;background:var(--input);padding:.5rem}
+@media(max-width:42rem){.case-panel,.receipt{padding:1rem}.summary-metrics{gap:.4rem}.metric{padding:.7rem}.accordion dl{grid-template-columns:1fr;gap:.2rem}.accordion dd{padding-bottom:.3rem}}
 """
 
 
@@ -133,7 +145,7 @@ def _decision_reason(candidate, amount, metric, scopes_used, shared, shared_used
     return "Eligible alternative that received no spend under the verified allocation and ranking."
 
 
-def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
+def write_case_evidence(directory: Path, tools, row: dict, trace: dict, *, backdrop: bool = False) -> str:
     """Write one safe, standalone evidence page and return its filename."""
     request = tools.request
     case_id = request.case_id
@@ -158,16 +170,24 @@ def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
                        if shared and ad_id in shared.ad_ids), Decimal(0))
     holds = trace.get("budget_review", {}).get("holds", [])
 
+    reports = brand_bar("../dashboard.html", (("Back to dashboard", "../dashboard.html"),), backdrop=backdrop)
+    stylesheet, background, script = backdrop_markup(backdrop, "../")
+    sums = (("Campaign budget", _money(request.budget_usd)), ("Allocated", _money(sum(scopes_used.values()))),
+            ("Unallocated", _money(row["unallocated_budget_usd"])))
+    overview = "".join(
+        f'<div class="metric"><dt>{escape(label)}</dt><dd>{escape(value)}</dd></div>' for label, value in sums
+    )
     with atomic_text(directory / filename) as stream:
         stream.write(f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(case_id)} · FundOrFlag Evidence</title><style>{_STYLE}</style>
-<header><div><a href="../dashboard.html">Back to evaluation</a><h1>{escape(case_id)} · Evidence Explorer</h1>
-<p>Evidence cutoff <time>{request.as_of.isoformat()}</time></p></div></header><main>
-<section><h2>Budget decision</h2><p>{_text(row["rationale"])}</p>
-{_fields((("Budget", _money(request.budget_usd)), ("Allocated", _money(sum(scopes_used.values()))),
-          ("Unallocated", _money(row["unallocated_budget_usd"]))))}</section>
-<section><h2>Placement decisions</h2>""")
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(case_id)} | FundOrFlag Evidence</title>{stylesheet}<style>{BASE_STYLES}{_STYLE}</style></head><body>{background}{reports}
+<main id="main" class="shell"><section class="hero case"><span class="eyebrow">Evidence Explorer</span>
+<h1>{escape(case_id)}</h1><p>Evidence cutoff <time>{request.as_of.isoformat()}</time></p></section>
+<nav class="case-nav" aria-label="Case sections"><a class="button" href="#placements">Placements</a>
+<a class="button" href="#sources">Source records</a></nav>
+<dl class="summary-metrics" aria-label="Budget totals">{overview}</dl>
+<section class="panel receipt"><h2>Budget decision</h2><p>{_text(row["rationale"])}</p></section>
+<section class="panel case-panel" id="placements"><h2>Placement decisions</h2>""")
         for candidate in plan.candidates:
             key = candidate.key
             amount = allocations.get(key, 0)
@@ -176,7 +196,8 @@ def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
                 candidate, amount, metric or {}, scopes_used, shared, shared_used, "whole_bookings" in trace,
             )
             label = f"{key[0]} · {key[1]} · " + (f"Funded {_money(amount)}" if amount else "Unfunded")
-            stream.write(f'<details{" open" if amount else ""}><summary>{escape(label)}</summary><p>{escape(reason)}</p>')
+            state = ' class="accordion funded" open' if amount else ' class="accordion"'
+            stream.write(f'<details{state}><summary>{escape(label)}</summary><p>{escape(reason)}</p>')
             if metric:
                 fields = _decision_fields(metric, candidate, request)
                 if forecast := metric.get("booking_forecast"):
@@ -192,21 +213,25 @@ def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
             stream.write("<p>No placement evidence was available at cutoff.</p>")
         stream.write("</section>")
         if holds:
-            stream.write("<section><h2>What could release the balance</h2><ul>")
+            stream.write('<section class="panel case-panel"><h2>What could release the balance</h2><ul>')
             for hold in holds:
                 links = _source_links(hold["source_ids"], anchors)
                 stream.write(f'<li>{_text(hold["detail"])} <span>{links}</span></li>')
             stream.write("</ul></section>")
         if row["comparisons_json"]:
-            stream.write("<section><h2>Comparisons</h2><ul>")
+            stream.write('<section class="panel case-panel"><h2>Comparisons</h2><ul>')
             for entry in row["comparisons_json"]:
                 key = entry.get("comparison_id")
                 link = _source_links((key,), anchors) if key else "Proposed experiment"
                 stream.write(f'<li>{link} · {_text(entry.get("finding", entry.get("decision_rule")))}</li>')
             stream.write("</ul></section>")
-        stream.write("<section><h2>Cited source records</h2>")
+        stream.write('<section class="panel case-panel" id="sources"><h2>Cited source records</h2>'
+                     '<label class="source-filter" id="source-filter" hidden>Find a source'
+                     '<input id="source-search" type="search" placeholder="Search IDs or records"></label>'
+                     '<p id="no-sources" class="muted" hidden>No matching sources.</p>')
+
         for id_, summary in citations.items():
-            stream.write(f'<details id="{anchors[id_]}"><summary>{escape(id_)}</summary><p>{escape(summary)}</p>')
+            stream.write(f'<details class="accordion" id="{anchors[id_]}"><summary>{escape(id_)}</summary><p>{escape(summary)}</p>')
             if id_ == brief.source_path:
                 stream.write(f"<pre>{escape(brief.text)}</pre>")
             for record in evidence.get(id_, ()):
@@ -214,11 +239,28 @@ def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
             stream.write("</details>")
         stream.write("""</section></main>
 <script>
+const search = document.getElementById('source-search');
+const sources = [...document.querySelectorAll('#sources details')];
+function filterSources() {
+  const term = search.value.trim().toLowerCase();
+  for (const source of sources) source.hidden = !source.textContent.toLowerCase().includes(term);
+  document.getElementById('no-sources').hidden = sources.some(source => !source.hidden);
+}
 function revealSource() {
   const source = document.getElementById(location.hash.slice(1));
-  if (source instanceof HTMLDetailsElement) source.open = true;
+  if (source instanceof HTMLDetailsElement) {
+    if (source.hidden) {
+      search.value = '';
+      filterSources();
+    }
+    source.open = true;
+    source.scrollIntoView({block: 'start'});
+  }
 }
+document.getElementById('source-filter').hidden = false;
+search.addEventListener('input', filterSources);
 window.addEventListener('hashchange', revealSource);
 revealSource();
-</script></html>""")
+</script>""")
+        stream.write(script + "</body></html>")
     return filename

@@ -17,6 +17,7 @@
 | Unlock the budget | `feat/08-unlock-budget` | Merged into main on GitHub in PR #16. | 2026-12-13 |
 | Apply fixed-cohort worst-case routing bounds | `fix/bounded-secondary-audit` | Merged into main on GitHub in PR #17. | 2026-12-13 |
 | Evidence explorer | `feat/09-evidence-explorer` | Merged into main on GitHub in PR #18. | 2026-12-13 |
-| Package and verify submission | `feat/10-submission-packaging` | Pushed. Verified 500 scored rows, a byte-identical rebuild from the code ZIP, and both transcript archive layers. Awaiting merge. | 2026-12-13 |
+| Package and verify submission | `feat/10-submission-packaging` | Merged into main on GitHub in PR #19. | 2026-12-13 |
 | Refresh transcript and upload to HackerRank | Manual or MCP-assisted | Open session export is still a snapshot. Verify the live upload slots and confirm the final submission. | |
+| Dashboard redesign and Velaris integration | `feat/11-dashboard-redesign` | Pushed. Local preview uses a full dark theme with the Velaris backdrop on the dashboard, evidence pages, and browser reports. Passed 57 tests, all 537 local case evaluations, and Chromium interaction checks. Awaiting merge. | 2026-12-13 |
 | Remaining features in tier order | One branch per feature | Continue in the documented tier order. | |

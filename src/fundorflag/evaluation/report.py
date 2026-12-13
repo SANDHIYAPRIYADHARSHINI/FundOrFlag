@@ -15,7 +15,8 @@ from fundorflag.io.schema import COLUMNS, VALIDATORS
 from fundorflag.tools import Dataset
 
 from .checks import Finding, Verdict, evaluate_case
-from .dashboard import write_dashboard
+from .dashboard import write_dashboard, write_report_view
+from fundorflag.io.dashboard_style import stage_backdrop
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +230,8 @@ def evaluate_run(dataset_dir: Path, run_dir: Path, *, sample: bool) -> RunEvalua
 
     verdicts = []
     evidence_pages = {}
+    evaluation_dir = run_dir / "evaluation"
+    backdrop = stage_backdrop(evaluation_dir)
     with Dataset(dataset_dir) as dataset:
         requests = dataset.requests(sample=sample)
         case_ids = {request.case_id for request in requests}
@@ -267,10 +270,16 @@ def evaluate_run(dataset_dir: Path, run_dir: Path, *, sample: bool) -> RunEvalua
                 verdict = Verdict(id_, findings, verdict.evidence_count, verdict.metric_count, verdict.allocation_count)
             verdicts.append(verdict)
             if verdict.status != "FAIL" and not issues:
-                evidence_pages[id_] = write_case_evidence(run_dir / "evaluation" / "evidence", tools, export, trace)
+                evidence_pages[id_] = write_case_evidence(
+                    evaluation_dir / "evidence", tools, export, trace, backdrop=backdrop,
+                )
 
     result = RunEvaluation(tuple(verdicts), tuple(issues))
-    _write_verdicts(run_dir / "evaluation" / "evaluation.md", result, sample)
-    _write_usage(run_dir / "evaluation" / "usage_report.md", usage, len(requests), manifest)
-    write_dashboard(run_dir / "evaluation" / "dashboard.html", result, sample=sample, evidence_pages=evidence_pages)
+    _write_verdicts(evaluation_dir / "evaluation.md", result, sample)
+    _write_usage(evaluation_dir / "usage_report.md", usage, len(requests), manifest)
+    write_dashboard(evaluation_dir / "dashboard.html", result, sample=sample,
+                    evidence_pages=evidence_pages, backdrop=backdrop)
+    for name, title in (("evaluation", "Case report"), ("usage_report", "Usage report")):
+        write_report_view(evaluation_dir / f"{name}.html", evaluation_dir / f"{name}.md",
+                          title, backdrop=backdrop)
     return result

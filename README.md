@@ -70,6 +70,20 @@ To replay the sample CSV, use `python evaluation/main.py --run-dir output/sample
 The offline development runs passed the local evaluator for all 37 sample and 500 scored cases. Requests for a single signed rollout block compare projected qualifying outcomes from the matching settled delivery and fund at most one full quote. Live model usage and the official HackerRank score are unverified.
 
 
+## Build the animated dashboard
+
+The dashboard, case evidence, and browser reports use a dark theme with a full-page Velaris backdrop when the optional React bundle is available. From the checkout, install Node.js 20.19+ or 22.12+ and run:
+
+```powershell
+npm ci --prefix app
+npm run build --prefix app
+python evaluation/main.py --run-dir output/scored --split scored
+```
+
+Open `output/scored/evaluation/dashboard.html` or load that report through the local preview. A static dark backdrop is available without the frontend build or WebGL support. The animation pauses offscreen and honors reduced-motion settings.
+
+The Vite application is in `app/`. Reusable components reside in `app/components/ui/`, including `velaris.tsx`. The `ui` alias in `app/components.json` keeps shadcn-generated imports consistent. The Tailwind entry point is `app/styles/dashboard.css`. To add a shadcn component, run `npx shadcn@latest add <component>` from `app/`. [shadcn Vite setup](https://ui.shadcn.com/docs/installation/vite) ? [Tailwind Vite setup](https://tailwindcss.com/docs/installation/using-vite)
+
 ## Run the tests
 
 After installing the package with Python 3.11 or newer, run the tests from the repository root. Set `FUNDORFLAG_DATASET` to include the official dataset integration tests.
