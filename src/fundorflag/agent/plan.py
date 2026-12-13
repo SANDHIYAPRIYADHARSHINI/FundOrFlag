@@ -1,0 +1,257 @@
+"""Turn a verified engine plan into a challenge row and an auditable trace."""
+
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
+
+from fundorflag.engine import Candidate, Metric, Plan
+from fundorflag.io.output import json_number
+from fundorflag.tools import CaseTools
+from fundorflag.tools.requests import Request
+from fundorflag.verifier import verify_or_repair
+
+from .model import ResponsesModel
+
+_ACTIONS = {
+    "ineligible_scope": "an eligible approval for the scope",
+    "scope_cap_exhausted": "an updated scope cap",
+    "ad_cap_exhausted": "an updated ad limit or capacity",
+    "no_spend_room": "documented spend room",
+    "insufficient_primary_evidence": "settled qualifying outcomes",
+    "secondary_limit_failed": "comparable settled data that meets the secondary limit",
+    "secondary_limit_unverified": "a complete secondary review that meets the limit",
+    "nonpositive_conservative_return": "stronger evidence of positive net contribution",
+}
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+@dataclass(frozen=True, slots=True)
+class AgentResult:
+    row: dict
+    trace: dict
+    model_usage: dict | None = None
+
+
+def _amount(value: Decimal) -> str:
+    return f"{value:.2f}"
+
+
+def _metric(metric: Metric) -> dict:
+    value = metric.value
+    if isinstance(value, Decimal):
+        value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return {"name": metric.name, "value": json_number(value), "unit": metric.unit, "status": metric.status}
+
+
+def _decision_metric(candidate: Candidate, request: Request) -> dict:
+    return {
+        "ad_variant_id": candidate.ad_id,
+        "scope": {"scope_id": candidate.scope_id},
+        "spend_usd": json_number(candidate.settled_spend_usd),
+        "qualifying_outcomes": candidate.qualifying_outcomes,
+        "primary": _metric(candidate.primary),
+        "secondary": _metric(candidate.secondary) | {
+            "operator": request.secondary_operator,
+            "limit": json_number(request.secondary_limit_pct),
+            "meets_limit": candidate.meets_secondary_limit,
+            "numerator": candidate.secondary_numerator,
+            "denominator": candidate.secondary_denominator,
+        },
+    }
+
+
+def _shared_notes(notes: list[str]) -> list[str]:
+    first = _SENTENCE.split(notes[0])
+    return [line for line in dict.fromkeys(first) if line and all(line in note for note in notes)]
+
+
+def _comparisons(tools: CaseTools, plan: Plan) -> list[dict]:
+    comparisons = defaultdict(list)
+    for row in tools.ab_tests():
+        comparisons[row["comparison_id"]].append(row)
+    placements = {candidate.key: candidate for candidate in plan.candidates}
+    delivery_keys = {row["delivery_id"]: (row["ad_id"], row["scope_id"]) for row in tools.deliveries()}
+    cohorts = defaultdict(set)
+    for delivery_id, key in delivery_keys.items():
+        cohorts[key].add(delivery_id)
+
+    results = []
+    for comparison_id, rows in comparisons.items():
+        arms = defaultdict(set)
+        for row in rows:
+            arms[row["arm_id"]].add(row["delivery_id"])
+        summaries = []
+        for arm_id, delivery_ids in arms.items():
+            details = []
+            for key in sorted({delivery_keys[id_] for id_ in delivery_ids}):
+                candidate = placements.get(key)
+                if candidate is None or not cohorts[key].issubset(delivery_ids):
+                    continue
+                primary = _metric(candidate.primary)
+                secondary = _metric(candidate.secondary)
+                secondary_result = {True: "passes", False: "fails", None: "unverified"}[
+                    candidate.meets_secondary_limit
+                ]
+                details.append(
+                    f"{key[0]} in {key[1]} had {primary['value']} {primary['unit']} for {primary['name']} "
+                    f"({primary['status']}, {candidate.qualifying_outcomes} qualifying outcomes on "
+                    f"USD {_amount(candidate.settled_spend_usd)}); "
+                    f"{secondary['name']} was {secondary['value']}% ({secondary['status']}, "
+                    f"{candidate.secondary_numerator}/{candidate.secondary_denominator}, {secondary_result})"
+                )
+            detail = ". ".join(details) or "A matching placement cohort could not be isolated"
+            summaries.append(f"{arm_id} ({', '.join(sorted(delivery_ids))}): {detail}.")
+        results.append({
+            "status": "analyzed",
+            "comparison_id": comparison_id,
+            "arms": list(arms),
+            "varied": _shared_notes([row["changed_element"] for row in rows]),
+            "held_fixed": _shared_notes([row["held_fixed"] for row in rows]),
+            "finding": " ".join(summaries) + " Results describe the recorded arms as delivered.",
+        })
+    return results
+
+
+def _evidence(tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[dict]) -> list[dict]:
+    request = tools.request
+    notes = {
+        request.case_id: "Request budget, objective, cutoff, qualifying outcome, and secondary limit.",
+        brief_path: "Campaign brief for the client goal, audience, and qualifying outcome.",
+    }
+    scope = tools.scope()
+    for row in scope.client_scopes:
+        status = "Eligible" if row["eligible"] else "Ineligible"
+        notes[row["scope_id"]] = (
+            f"{status} scope for {row['region'] or row['country']}, with recorded cap {row['max_spend_usd']} USD."
+            if row["max_spend_usd"] is not None else f"{status} scope for {row['region'] or row['country']}."
+        )
+    for candidate in plan.candidates:
+        notes[candidate.ad_id] = "Catalog ad variant considered in the rollout decision."
+    for row in scope.active_ad_limits:
+        notes[row["limit_id"]] = (
+            f"Effective ad limit for {row['ad_id']} in {row['scope_id']}. {row['reason']}"
+        )
+    for row in tools.deliveries():
+        notes[row["delivery_id"]] = (
+            f"Delivery of {row['ad_id']} in {row['scope_id']} on {row['delivery_date']} "
+            f"with observed spend of {row['spend_usd']} USD."
+        )
+    for row in tools.outcomes():
+        count = f"{row['count']} counted" if row["count"] is not None else "count unavailable"
+        notes[row["report_id"]] = f"{row['event']} for {row['delivery_id']}: {count}."
+    for row in tools.secondary():
+        counts = (
+            f"{row['numerator']} of {row['denominator']} reviewed"
+            if row["numerator"] is not None else "numerator unavailable"
+        )
+        notes[row["report_id"]] = f"{row['metric']} for {row['delivery_id']}: {counts}."
+    comparison_ids = [item["comparison_id"] for item in comparisons]
+    for id_ in comparison_ids:
+        notes[id_] = "Recorded arm membership and comparison design visible at cutoff."
+    cited = dict.fromkeys((*plan.evidence_ids, brief_path, *comparison_ids))
+    return [{"source_id": id_, "detail": notes[id_]} for id_ in cited]
+
+
+def _rationale(request: Request, plan: Plan) -> str:
+    objective = {
+        "cost_per_outcome": "cost per qualifying outcome",
+        "max_confirmed_outcomes": "qualifying outcomes",
+        "net_value": "net contribution",
+    }[request.objective]
+    by_key = {candidate.key: candidate for candidate in plan.candidates}
+    if plan.allocations:
+        booked = []
+        for allocation in plan.allocations:
+            candidate = by_key[allocation.key]
+            booked.append(
+                f"{allocation.ad_id} in {allocation.scope_id} (USD {_amount(allocation.amount_usd)}, "
+                f"{_metric(candidate.primary)['value']} {candidate.primary.unit} primary result, "
+                f"{_metric(candidate.secondary)['value']}% secondary result)"
+            )
+        start = f"Fund {', '.join(booked)} for {objective}."
+    elif request.budget_usd:
+        start = f"Hold the rollout budget until a placement supports {objective} and clears the secondary limit."
+    else:
+        start = "The request has no rollout budget."
+    if plan.unallocated_budget_usd:
+        reasons = Counter(blocker for candidate in plan.candidates for blocker in candidate.blockers)
+        evidence = [_ACTIONS[reason] for reason, _ in reasons.most_common(3)]
+        if not evidence:
+            evidence = ["an increase to the available spend ceilings"]
+        next_reports = sorted(
+            (day, candidate.ad_id, candidate.scope_id)
+            for candidate in plan.candidates if candidate.eligible
+            for day in candidate.expected_settlement_dates if day > request.as_of
+        )
+        date_note = ""
+        if next_reports:
+            day, ad_id, scope_id = next_reports[0]
+            timing = " after the decision deadline" if request.decision_deadline and day > request.decision_deadline else ""
+            date_note = f" The next recorded settlement is {ad_id} in {scope_id} on {day.isoformat()}{timing}."
+        cap_note = " Booked placements used their supported spend room." if plan.allocations else ""
+        return (
+            f"{start} Leave USD {_amount(plan.unallocated_budget_usd)} unallocated.{cap_note} "
+            f"Reconsider with {', '.join(evidence)}.{date_note}"
+        )
+    return start
+
+
+def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResult:
+    """Assemble the authoritative output before optionally asking for a qualitative summary."""
+    brief = tools.brief()
+    verified = verify_or_repair(tools)
+    plan, request = verified.plan, tools.request
+    comparisons = _comparisons(tools, plan)
+    metrics = [_decision_metric(candidate, request) for candidate in plan.candidates]
+    evidence = _evidence(tools, plan, brief.source_path, comparisons)
+    rationale = _rationale(request, plan)
+    usage = None
+    explanation_mode = "deterministic"
+    if model is not None:
+        model_result = model.explain(request.case_id, {
+            "question": request.question,
+            "goal_and_decision": rationale,
+            "comparison_available": bool(comparisons),
+        })
+        usage = model_result.usage
+        summary = " ".join(model_result.text.split())
+        if summary and len(summary) <= 300 and not any(char.isdigit() for char in summary):
+            rationale += " " + summary
+            explanation_mode = "model_assisted"
+        else:
+            explanation_mode = "deterministic_fallback"
+
+    row = {
+        "case_id": request.case_id,
+        "allocations_json": [
+            {"ad_variant_id": allocation.ad_id, "scope": {"scope_id": allocation.scope_id},
+             "allocation_usd": json_number(allocation.amount_usd)}
+            for allocation in plan.allocations
+        ],
+        "unallocated_budget_usd": _amount(plan.unallocated_budget_usd),
+        "decision_metrics_json": metrics,
+        "creative_recommendations_json": [],
+        "comparisons_json": comparisons,
+        "evidence_refs_json": evidence,
+        "rationale": rationale,
+    }
+    trace = {
+        "case_id": request.case_id,
+        "as_of": request.as_of.isoformat(),
+        "brief_path": brief.source_path,
+        "evidence_ids": [ref["source_id"] for ref in evidence],
+        "placements": [
+            {"ad_id": candidate.ad_id, "scope_id": candidate.scope_id, "blockers": candidate.blockers,
+             "source_ids": candidate.evidence_ids}
+            for candidate in plan.candidates
+        ],
+        "comparison_ids": [comparison["comparison_id"] for comparison in comparisons],
+        "allocation": row["allocations_json"],
+        "unallocated_budget_usd": row["unallocated_budget_usd"],
+        "verified": True,
+        "repaired": verified.repaired,
+        "initial_violations": [violation.code for violation in verified.initial_violations],
+        "explanation_mode": explanation_mode,
+    }
+    return AgentResult(row, trace, usage)
