@@ -50,7 +50,7 @@ applyFilters();
 """
 
 
-def write_dashboard(path: Path, report, *, sample: bool) -> None:
+def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[str, str] | None = None) -> None:
     split = "Sample run" if sample else "Scored development run"
     cards = (("Cases", len(report.verdicts)), ("Pass", report.counts.get("PASS", 0)),
              ("Review", report.counts.get("REVIEW", 0)), ("Fail", report.counts.get("FAIL", 0)))
@@ -61,6 +61,7 @@ def write_dashboard(path: Path, report, *, sample: bool) -> None:
         integrity = f"<section><h2>Run integrity</h2><ul>{items}</ul></section>"
 
     rows = []
+    evidence_pages = evidence_pages or {}
     for verdict in report.verdicts:
         findings = "".join(
             f"<li><strong>{escape(item.area)} · {escape(item.code)}</strong> {escape(item.detail)}</li>"
@@ -68,8 +69,11 @@ def write_dashboard(path: Path, report, *, sample: bool) -> None:
         )
         detail = f"<ul>{findings}</ul>" if findings else "All automated checks passed."
         status = verdict.status
+        label = escape(verdict.case_id)
+        if page := evidence_pages.get(verdict.case_id):
+            label = f'<a href="evidence/{escape(page)}">{label}</a>'
         rows.append(
-            f'<tr data-verdict="{status}"><th scope="row">{escape(verdict.case_id)}</th>'
+            f'<tr data-verdict="{status}"><th scope="row">{label}</th>'
             f'<td class="{status.lower()} summary">{status}</td><td>{verdict.evidence_count}</td>'
             f"<td>{verdict.metric_count}</td><td>{verdict.allocation_count}</td><td>{detail}</td></tr>"
         )
@@ -80,7 +84,7 @@ def write_dashboard(path: Path, report, *, sample: bool) -> None:
 <header><h1>FundOrFlag Evaluation</h1><p>{split}</p></header>
 <main><nav><a href="evaluation.md">Case report</a><a href="usage_report.md">Usage report</a></nav>
 <dl>{totals}</dl>{integrity}
-<section><div class="filters"><label for="search">Find a case or finding</label><input id="search" type="search">
+<section><p>Open a case to inspect its decisions and source records.</p><div class="filters"><label for="search">Find a case or finding</label><input id="search" type="search">
 <label for="verdict">Verdict</label><select id="verdict"><option value="">All</option>
 <option>PASS</option><option>REVIEW</option><option>FAIL</option></select>
 <output id="shown" aria-live="polite"></output></div>
