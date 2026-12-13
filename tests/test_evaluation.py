@@ -85,7 +85,7 @@ class EvaluationStressTests(unittest.TestCase):
         tools = self.dataset.case("case_32", sample=True)
         output = run_case(tools)
         comparison = output.row["comparisons_json"][0]
-        comparison["arm_results"][0]["metrics"][0]["primary"]["value"] = 999
+        comparison["arm_results"][0]["cohorts"][0]["primary"]["value"] = 999
         comparison["finding"] += " Cup framing caused the lift of 999 pickups."
         verdict = evaluate_case(tools, output.row, output.trace)
         codes = {item.code for item in verdict.findings}

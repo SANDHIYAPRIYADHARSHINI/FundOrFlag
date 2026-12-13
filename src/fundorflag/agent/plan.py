@@ -1,16 +1,17 @@
 """Turn a verified engine plan into a challenge row and an auditable trace."""
 
-import re
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
-from fundorflag.engine import Candidate, Metric, Plan
+from fundorflag.engine import Candidate, Plan
 from fundorflag.engine.bookings import WholeBooking, booking_options
 from fundorflag.engine.limits import SharedAdCap, request_shared_ad_cap
+from fundorflag.features.benchmarks import review_benchmark
+from fundorflag.features.comparisons import review_comparisons
 from fundorflag.features.creative import CreativeProposal, plan_creatives
 from fundorflag.features.experiments import ExperimentProposal, plan_experiment
-from fundorflag.io.output import json_number
+from fundorflag.io.output import json_metric, json_number
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
 from fundorflag.verifier import verify_or_repair
@@ -28,7 +29,6 @@ _ACTIONS = {
     "creative_clearance_unverified": "a served asset that confirms the current creative clearance",
     "nonpositive_conservative_return": "stronger evidence of positive net contribution",
 }
-_SENTENCE = re.compile(r"(?<=[.!?])\s+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,13 +40,6 @@ class AgentResult:
 
 def _amount(value: Decimal) -> str:
     return f"{value:.2f}"
-
-
-def _metric(metric: Metric) -> dict:
-    value = metric.value
-    if isinstance(value, Decimal):
-        value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return {"name": metric.name, "value": json_number(value), "unit": metric.unit, "status": metric.status}
 
 
 def _booking_forecast(booking: WholeBooking) -> dict:
@@ -67,8 +60,8 @@ def _decision_metric(candidate: Candidate, request: Request, booking: WholeBooki
         "scope": {"scope_id": candidate.scope_id},
         "spend_usd": json_number(candidate.settled_spend_usd),
         "qualifying_outcomes": candidate.qualifying_outcomes,
-        "primary": _metric(candidate.primary),
-        "secondary": _metric(candidate.secondary) | {
+        "primary": json_metric(candidate.primary),
+        "secondary": json_metric(candidate.secondary) | {
             "operator": request.secondary_operator,
             "limit": json_number(request.secondary_limit_pct),
             "meets_limit": candidate.meets_secondary_limit,
@@ -82,69 +75,10 @@ def _decision_metric(candidate: Candidate, request: Request, booking: WholeBooki
     return result
 
 
-def _shared_notes(notes: list[str]) -> list[str]:
-    first = _SENTENCE.split(notes[0])
-    return [line for line in dict.fromkeys(first) if line and all(line in note for note in notes)]
-
-
-def _comparisons(tools: CaseTools, plan: Plan) -> list[dict]:
-    comparisons = defaultdict(list)
-    for row in tools.ab_tests():
-        comparisons[row["comparison_id"]].append(row)
-    placements = {candidate.key: candidate for candidate in plan.candidates}
-    delivery_keys = {row["delivery_id"]: (row["ad_id"], row["scope_id"]) for row in tools.deliveries()}
-    cohorts = defaultdict(set)
-    for delivery_id, key in delivery_keys.items():
-        cohorts[key].add(delivery_id)
-
-    results = []
-    for comparison_id, rows in comparisons.items():
-        arms = defaultdict(set)
-        for row in rows:
-            arms[row["arm_id"]].add(row["delivery_id"])
-        summaries = []
-        arm_results = []
-        for arm_id, delivery_ids in arms.items():
-            details = []
-            arm_metrics = []
-            for key in sorted({delivery_keys[id_] for id_ in delivery_ids}):
-                candidate = placements.get(key)
-                if candidate is None or not cohorts[key].issubset(delivery_ids):
-                    continue
-                arm_metrics.append(_decision_metric(candidate, tools.request))
-                primary = _metric(candidate.primary)
-                secondary = _metric(candidate.secondary)
-                secondary_result = {True: "passes", False: "fails", None: "unverified"}[
-                    candidate.meets_secondary_limit
-                ]
-                details.append(
-                    f"{key[0]} in {key[1]} had {primary['value']} {primary['unit']} for {primary['name']} "
-                    f"({primary['status']}, {candidate.qualifying_outcomes} qualifying outcomes on "
-                    f"USD {_amount(candidate.settled_spend_usd)}); "
-                    f"{secondary['name']} was {secondary['value']}% ({secondary['status']}, "
-                    f"{candidate.secondary_numerator}/{candidate.secondary_denominator}, {secondary_result})"
-                )
-            detail = ". ".join(details) or "A matching placement cohort could not be isolated"
-            summaries.append(f"{arm_id} ({', '.join(sorted(delivery_ids))}): {detail}.")
-            arm_results.append({
-                "arm_id": arm_id, "delivery_ids": sorted(delivery_ids), "metrics": arm_metrics,
-            })
-        results.append({
-            "status": "analyzed",
-            "comparison_id": comparison_id,
-            "arms": list(arms),
-            "arm_results": arm_results,
-            "varied": _shared_notes([row["changed_element"] for row in rows]),
-            "held_fixed": _shared_notes([row["held_fixed"] for row in rows]),
-            "finding": " ".join(summaries) + " Results describe the recorded arms as delivered.",
-        })
-    return results
-
-
 def _evidence(
     tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[dict],
     shared_cap: SharedAdCap | None, creatives: tuple[CreativeProposal, ...],
-    experiment: ExperimentProposal,
+    experiment: ExperimentProposal, review_ids: tuple[str, ...],
 ) -> list[dict]:
     request = tools.request
     notes = {
@@ -166,6 +100,8 @@ def _evidence(
             f"{status} scope for {row['region'] or row['country']}, with recorded cap {row['max_spend_usd']} USD."
             if row["max_spend_usd"] is not None else f"{status} scope for {row['region'] or row['country']}."
         )
+    for row in scope.peer_scopes:
+        notes[row["scope_id"]] = "Peer market, audience, and placement settings for the benchmark review."
     for candidate in plan.candidates:
         notes[candidate.ad_id] = "Catalog ad variant considered in the rollout decision."
     for row in scope.active_ad_limits:
@@ -173,6 +109,7 @@ def _evidence(
             f"Effective ad limit for {row['ad_id']} in {row['scope_id']}. {row['reason']}"
         )
     for row in tools.deliveries():
+        notes.setdefault(row["ad_id"], "Catalog variant served in the comparison or reference delivery.")
         notes[row["delivery_id"]] = (
             f"Delivery of {row['ad_id']} in {row['scope_id']} on {row['delivery_date']} "
             f"with observed spend of {row['spend_usd']} USD."
@@ -188,12 +125,15 @@ def _evidence(
         notes[row["report_id"]] = f"{row['metric']} for {row['delivery_id']}: {counts}."
     creative_ids = {item.item["ad_variant_id"] for item in creatives}
     creative_ids.update(candidate.ad_id for candidate in plan.candidates if candidate.creative_clearance)
-    for ad_id in creative_ids:
+    media_ads = {}
+    for ad_id in sorted(creative_ids):
         reviewed = tools.creative_inspect(ad_id)
         notes.setdefault(ad_id, "Catalog creative, body copy, and CTA for this creative observation.")
         for asset in reviewed.assets:
             if asset.local_file is not None:
-                notes[asset.source_path] = f"Original media linked to {ad_id}, used to verify creative details."
+                media_ads.setdefault(asset.source_path, []).append(ad_id)
+    for path, ad_ids in media_ads.items():
+        notes[path] = f"Original media linked to {', '.join(ad_ids)}, used to verify creative details."
     for segment in tools.video_segments():
         notes[segment["segment_report_id"]] = (
             f"Original video window {segment['segment_start_ms']}?{segment['segment_end_ms']} ms for "
@@ -207,7 +147,7 @@ def _evidence(
     for id_ in comparison_ids:
         notes[id_] = "Recorded arm membership and comparison design visible at cutoff."
     cited = dict.fromkeys((
-        *plan.evidence_ids, brief_path, *comparison_ids, *experiment.evidence_ids,
+        *plan.evidence_ids, brief_path, *comparison_ids, *experiment.evidence_ids, *review_ids,
         *(source_id for item in creatives for source_id in item.evidence_ids),
     ))
     return [{"source_id": id_, "detail": notes[id_]} for id_ in cited]
@@ -257,8 +197,8 @@ def _rationale(
             candidate = by_key[allocation.key]
             booked.append(
                 f"{allocation.ad_id} in {allocation.scope_id} (USD {_amount(allocation.amount_usd)}, "
-                f"{_metric(candidate.primary)['value']} {candidate.primary.unit} primary result, "
-                f"{_metric(candidate.secondary)['value']}% secondary result)"
+                f"{json_metric(candidate.primary)['value']} {candidate.primary.unit} primary result, "
+                f"{json_metric(candidate.secondary)['value']}% secondary result)"
             )
         start = f"Fund {', '.join(booked)} for {objective}."
     elif request.budget_usd:
@@ -305,7 +245,8 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
     brief = tools.brief()
     verified = verify_or_repair(tools)
     plan, request = verified.plan, tools.request
-    comparisons = _comparisons(tools, plan)
+    comparisons, comparison_ids = review_comparisons(tools, plan)
+    benchmark_note, benchmark_ids = review_benchmark(tools)
     bookings = booking_options(tools, plan.candidates)
     bookings_by_key = {option.key: option for option in bookings or ()}
     metrics = [_decision_metric(candidate, request, bookings_by_key.get(candidate.key)) for candidate in plan.candidates]
@@ -314,8 +255,10 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
     experiment = plan_experiment(tools, plan, creatives)
     if experiment.item is not None:
         comparisons.append(experiment.item)
-    evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap, creatives, experiment)
+    evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap, creatives, experiment, comparison_ids + benchmark_ids)
     rationale = _rationale(request, plan, shared_cap, bookings)
+    if benchmark_note:
+        rationale += " " + benchmark_note
     if experiment.note:
         rationale += " " + experiment.note
     if experiment.item and experiment.item.get("test_options"):
@@ -377,6 +320,10 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         "initial_violations": [violation.code for violation in verified.initial_violations],
         "explanation_mode": explanation_mode,
     }
+    if comparison_ids:
+        trace["comparison_reviews"] = [item for item in comparisons if item["status"] == "analyzed"]
+    if benchmark_note:
+        trace["benchmark_review"] = {"finding": benchmark_note, "source_ids": list(benchmark_ids)}
     if bookings is not None:
         trace["whole_bookings"] = [
             {"ad_id": option.key[0], "scope_id": option.key[1], **_booking_forecast(option)}

@@ -1,13 +1,14 @@
 """Replay evidence, reasoning, and decisions for an exported campaign plan."""
 
 import re
-from collections import defaultdict
 from dataclasses import dataclass, replace
 from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Allocation, Candidate, Metric, build_plan
 from fundorflag.engine.bookings import WholeBooking, booking_options
 from fundorflag.engine.limits import request_shared_ad_cap
+from fundorflag.features.benchmarks import review_benchmark
+from fundorflag.features.comparisons import review_comparisons
 from fundorflag.features.experiment_terms import quote_slots, result_deadline
 from fundorflag.features.experiments import assess_options, asks_for_experiment, zero_outcome_gate
 from fundorflag.io import validate_row
@@ -125,55 +126,6 @@ def _placement_matches(entry: dict, candidate: Candidate, request: Request) -> b
     )
 
 
-def _arm_findings(entry, records, cohorts, candidates, request) -> list[Finding]:
-    id_ = entry["comparison_id"]
-    results = entry.get("arm_results", [])
-    if not results:
-        return [Finding("Reasoning", "unstructured_arm_results", f"{id_} has no recomputable arm metrics.", review=True)]
-    members = defaultdict(set)
-    for record in records:
-        members[record["arm_id"]].add(record["delivery_id"])
-    result_ids = [item["arm_id"] for item in results]
-    if set(result_ids) != set(members) or len(result_ids) != len(members):
-        return [Finding("Evidence", "wrong_arm_membership", id_)]
-
-    findings = []
-    supported_numbers = set()
-    for result in results:
-        delivery_ids = members[result["arm_id"]]
-        if set(result["delivery_ids"]) != delivery_ids:
-            findings.append(Finding("Evidence", "wrong_arm_deliveries", f"{id_} / {result['arm_id']}"))
-            continue
-        usable = {
-            key for key, ids in cohorts.items()
-            if key in candidates and ids.issubset(delivery_ids)
-        }
-        metrics = {
-            (item["ad_variant_id"], item["scope"]["scope_id"]): item for item in result["metrics"]
-        }
-        if set(metrics) != usable or len(metrics) != len(result["metrics"]):
-            findings.append(Finding("Reasoning", "wrong_arm_cohort", f"{id_} / {result['arm_id']}"))
-            continue
-        if not usable:
-            findings.append(Finding(
-                "Reasoning", "arm_cohort_review", f"{id_} / {result['arm_id']} needs disaggregated metrics.", review=True,
-            ))
-        for key, metric in metrics.items():
-            if not _placement_matches(metric, candidates[key], request):
-                findings.append(Finding("Reasoning", "arm_metric_mismatch", f"{id_} / {result['arm_id']}"))
-                continue
-            observed_values = (
-                metric["primary"]["value"], metric["secondary"]["value"], metric.get("spend_usd"),
-                metric.get("qualifying_outcomes"), metric["secondary"].get("numerator"),
-                metric["secondary"].get("denominator"), metric["secondary"]["limit"],
-            )
-            supported_numbers.update(Decimal(str(value)) for value in observed_values if value is not None)
-    claimed = {Decimal(number) for number in _CLAIM_NUMBER.findall(entry["finding"])}
-    if claimed - supported_numbers:
-        findings.append(Finding("Reasoning", "unsupported_comparison_number", id_))
-    return findings
-
-
 def _experiment_findings(
     tools: CaseTools, row: dict, trace: dict | None, proposals: list[dict],
     cited: set[str], candidates: dict[tuple[str, str], Candidate],
@@ -249,41 +201,46 @@ def _experiment_findings(
 
 
 def _comparison_findings(
-    tools: CaseTools, row: dict, cited: set[str], candidates: dict[tuple[str, str], Candidate],
+    tools: CaseTools, row: dict, cited: set[str], plan, candidates: dict[tuple[str, str], Candidate],
     trace: dict | None,
 ) -> list[Finding]:
-    observed = defaultdict(list)
-    cohorts = defaultdict(set)
-    for delivery in tools.deliveries():
-        cohorts[delivery["ad_id"], delivery["scope_id"]].add(delivery["delivery_id"])
-    for record in tools.ab_tests():
-        observed[record["comparison_id"]].append(record)
+    reviews, _ = review_comparisons(tools, plan)
+    expected = {item["comparison_id"]: item for item in reviews}
     proposals = [entry for entry in row["comparisons_json"] if entry["status"] == "proposed"]
     analyzed = [entry for entry in row["comparisons_json"] if entry["status"] == "analyzed"]
     findings = []
     seen = set()
     for entry in analyzed:
         id_ = entry["comparison_id"]
-        records = observed.get(id_)
         if id_ in seen:
             findings.append(Finding("Reasoning", "duplicate_comparison", id_))
         seen.add(id_)
-        if not records or {record["arm_id"] for record in records} != set(entry["arms"]):
+        verified = expected.get(id_)
+        if verified is None or entry["arms"] != verified["arms"]:
             findings.append(Finding("Evidence", "unavailable_comparison_arms", id_))
             continue
-        if id_ not in cited:
-            findings.append(Finding("Evidence", "uncited_comparison", id_))
-        if any(arm not in entry["finding"] for arm in entry["arms"]):
-            findings.append(Finding("Reasoning", "missing_arm_results", f"{id_} needs a reported result for each arm."))
-        findings.extend(_arm_findings(entry, records, cohorts, candidates, tools.request))
-        varied = " ".join(record["changed_element"] for record in records).casefold()
-        if _CAUSAL.search(entry["finding"]) and (
-            len(entry["varied"]) != 1 or "changed in both" in varied or "multiple" in varied
-        ):
-            findings.append(Finding("Reasoning", "confounded_causal_claim", id_))
+        for source in sorted(set(verified["review"]["source_ids"]) - cited):
+            findings.append(Finding("Evidence", "uncited_comparison_source", f"{id_} / {source}"))
+        if entry.get("arm_results") != verified["arm_results"]:
+            findings.append(Finding("Reasoning", "arm_metric_mismatch", id_))
+        if any(entry.get(key) != verified[key] for key in ("review", "varied", "held_fixed")):
+            findings.append(Finding("Reasoning", "comparison_design_mismatch", id_))
+        if entry["finding"] != verified["finding"]:
+            findings.append(Finding("Reasoning", "unsupported_comparison_finding", id_))
+            claimed = set(_CLAIM_NUMBER.findall(entry["finding"]))
+            if claimed - set(_CLAIM_NUMBER.findall(verified["finding"])):
+                findings.append(Finding("Reasoning", "unsupported_comparison_number", id_))
+            if _CAUSAL.search(entry["finding"]) and verified["review"]["isolated_element"] is None:
+                findings.append(Finding("Reasoning", "confounded_causal_claim", id_))
 
-    for id_ in sorted(observed.keys() - seen):
+    for id_ in sorted(expected.keys() - seen):
         findings.append(Finding("Reasoning", "missing_completed_comparison", id_, review=True))
+
+    benchmark, sources = review_benchmark(tools)
+    if benchmark and benchmark not in row["rationale"]:
+        findings.append(Finding("Reasoning", "missing_benchmark_assessment", "Check the requested extract and its comparability."))
+    for source in sorted(set(sources) - cited):
+        findings.append(Finding("Evidence", "uncited_benchmark_source", source))
 
     if _CREATIVE_REQUEST.search(tools.request.question) and not row["creative_recommendations_json"]:
         findings.append(Finding("Reasoning", "missing_creative_recommendation", "The request asks for a creative recommendation.", review=True))
@@ -372,5 +329,5 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
                 "Decision", "weaker_supported_allocation",
                 "An eligible allocation has a higher conservative objective value.", review=True,
             ))
-    findings.extend(_comparison_findings(tools, row, cited, candidates, trace))
+    findings.extend(_comparison_findings(tools, row, cited, expected, candidates, trace))
     return Verdict(request.case_id, tuple(findings), len(cited), len(metrics), len(submitted.allocations))

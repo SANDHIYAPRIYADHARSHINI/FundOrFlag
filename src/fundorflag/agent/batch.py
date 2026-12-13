@@ -3,7 +3,7 @@
 from hashlib import sha256
 from pathlib import Path
 
-from fundorflag.features.creative import needs_peer_creative
+from fundorflag.features.benchmarks import needs_benchmark
 from fundorflag.io.output import atomic_text, compact_json, write_jsonl, write_output
 from fundorflag.tools import Dataset
 
@@ -27,7 +27,7 @@ def run_batch(
         requests = data.requests(sample=sample)
         results = [
             run_case(data.case(
-                request.case_id, sample=sample, include_peers=needs_peer_creative(request.question)
+                request.case_id, sample=sample, include_peers=needs_benchmark(request.question)
             ), model)
             for request in requests
         ]

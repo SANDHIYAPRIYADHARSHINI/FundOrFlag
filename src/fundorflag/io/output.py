@@ -3,7 +3,7 @@
 import csv
 import json
 from contextlib import contextmanager
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -35,6 +35,14 @@ def json_number(value: Decimal | int | None) -> int | float | None:
     if value is None or isinstance(value, int):
         return value
     return int(value) if value == value.to_integral_value() else float(value)
+
+
+def json_metric(metric) -> dict:
+    """Serialize the shared metric shape at the published display precision."""
+    value = metric.value
+    if isinstance(value, Decimal):
+        value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return {"name": metric.name, "value": json_number(value), "unit": metric.unit, "status": metric.status}
 
 
 def write_output(path: Path, rows: list[dict], budgets: dict[str, Decimal]) -> None:

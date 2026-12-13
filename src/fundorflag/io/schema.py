@@ -69,8 +69,27 @@ _COMPARISON = _object(
         "finding": _TEXT,
         "arm_results": _array(_object({
             "arm_id": _TEXT, "delivery_ids": _STRINGS | {"minItems": 1, "uniqueItems": True},
-            "metrics": _array(_DECISION_METRIC),
+            "pooled": _BOOL,
+            "cohorts": _array(_object({
+                "delivery_ids": _STRINGS | {"minItems": 1, "uniqueItems": True},
+                "spend_usd": _CURRENCY,
+                "qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},
+                "primary": _object(_METRIC_FIELDS),
+                "secondary": _object(_SECONDARY_FIELDS | {
+                    "numerator": {"type": ["integer", "null"]},
+                    "denominator": {"type": ["integer", "null"]},
+                }),
+            })) | {"minItems": 1},
         })),
+        "review": _object({
+            "confounds": _STRINGS, "isolated_element": _NULLABLE_TEXT,
+            "tested_element": _NULLABLE_TEXT, "source_ids": _STRINGS,
+            "language": _array(_object({
+                "arm_id": _TEXT, "delivery_id": _TEXT, "ad_variant_id": _TEXT,
+                "copy_language": _NULLABLE_TEXT, "audience_language": _NULLABLE_TEXT,
+                "matches_audience": _NULLABLE_BOOL,
+            })),
+        }),
         "decision_rule": _TEXT,
         "estimated_cost_usd": _CURRENCY,
         "available_for_test_usd": _CURRENCY,
