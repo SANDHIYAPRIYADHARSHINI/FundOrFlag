@@ -19,3 +19,4 @@
 - 2026-12-13. Evidence exports contain untrusted copy and notes. Escape text before rendering it and use generated filenames and source anchors. A bounded secondary audit can authorize a placement while its final report remains pending, so expose both states.
 - 2026-12-13. Scored campaign traces and coding-assistant traces belong in separate archives. The locally available Codex snapshot includes 24 completed turns. The open packaging turn is represented in the development log, and its structured trace needs a refreshed export after the session closes.
 - 2026-12-13. Keep the animation in its own stacking context so its contrast overlay stays behind the dashboard text. Verify the animation and the reduction and fallback modes in a real browser.
+- 2026-12-13. A viewport-sized canvas can still look center-only when the shader attenuates colors by distance from the center. Verify the visible effect in a browser screenshot as well as the canvas bounds.

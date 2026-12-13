@@ -19,5 +19,6 @@
 | Evidence explorer | `feat/09-evidence-explorer` | Merged into main on GitHub in PR #18. | 2026-12-13 |
 | Package and verify submission | `feat/10-submission-packaging` | Merged into main on GitHub in PR #19. | 2026-12-13 |
 | Refresh transcript and upload to HackerRank | Manual or MCP-assisted | Open session export is still a snapshot. Verify the live upload slots and confirm the final submission. | |
-| Dashboard redesign and Velaris integration | `feat/11-dashboard-redesign` | Pushed. Local preview uses a full dark theme with the Velaris backdrop on the dashboard, evidence pages, and browser reports. Passed 57 tests, all 537 local case evaluations, and Chromium interaction checks. Awaiting merge. | 2026-12-13 |
+| Dashboard redesign and Velaris integration | `feat/11-dashboard-redesign` | Merged into main on GitHub in PR #20. | 2026-12-13 |
+| Edge-to-edge Velaris backdrop | `fix/velaris-page-coverage` | Pushed. Chromium verified coverage while scrolling, reduced motion, and fallback. All 57 tests and 537 local evaluations passed. Awaiting merge. | 2026-12-13 |
 | Remaining features in tier order | One branch per feature | Continue in the documented tier order. | |
