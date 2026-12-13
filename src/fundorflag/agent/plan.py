@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Candidate, Metric, Plan
+from fundorflag.engine.bookings import WholeBooking, booking_options
 from fundorflag.engine.limits import SharedAdCap, request_shared_ad_cap
 from fundorflag.features.creative import CreativeProposal, plan_creatives
 from fundorflag.features.experiments import ExperimentProposal, plan_experiment
@@ -48,8 +49,20 @@ def _metric(metric: Metric) -> dict:
     return {"name": metric.name, "value": json_number(value), "unit": metric.unit, "status": metric.status}
 
 
-def _decision_metric(candidate: Candidate, request: Request) -> dict:
+def _booking_forecast(booking: WholeBooking) -> dict:
     return {
+        "quote_id": booking.quote_id,
+        "delivery_id": booking.delivery_id,
+        "quoted_spend_usd": json_number(booking.price_usd),
+        "projected_qualifying_outcomes": booking.projected_outcomes,
+        "status": "projected" if booking.projected_outcomes is not None else "unavailable",
+        "eligible": not booking.blockers,
+        "blockers": list(booking.blockers),
+    }
+
+
+def _decision_metric(candidate: Candidate, request: Request, booking: WholeBooking | None = None) -> dict:
+    result = {
         "ad_variant_id": candidate.ad_id,
         "scope": {"scope_id": candidate.scope_id},
         "spend_usd": json_number(candidate.settled_spend_usd),
@@ -63,6 +76,10 @@ def _decision_metric(candidate: Candidate, request: Request) -> dict:
             "denominator": candidate.secondary_denominator,
         },
     }
+
+    if booking is not None:
+        result["booking_forecast"] = _booking_forecast(booking)
+    return result
 
 
 def _shared_notes(notes: list[str]) -> list[str]:
@@ -196,7 +213,38 @@ def _evidence(
     return [{"source_id": id_, "detail": notes[id_]} for id_ in cited]
 
 
-def _rationale(request: Request, plan: Plan, shared_cap: SharedAdCap | None) -> str:
+def _booking_rationale(plan: Plan, bookings: tuple[WholeBooking, ...]) -> str:
+    listed = {booking.key: booking for booking in bookings}
+    if plan.allocations:
+        chosen = listed[plan.allocations[0].key]
+        start = (
+            f"Book {chosen.key[0]} in {chosen.key[1]} at its signed price of USD {_amount(chosen.price_usd)}. "
+            f"Its matched delivery supports the highest eligible projection of {chosen.projected_outcomes} qualifying outcomes."
+        )
+    else:
+        start = "Hold the budget until an eligible whole booking supports a positive qualifying outcome projection."
+    details = []
+    for booking in bookings:
+        count = (
+            f"{booking.projected_outcomes} projected qualifying outcomes"
+            if booking.projected_outcomes is not None else "projection unavailable"
+        )
+        status = (
+            f"hold: {', '.join(reason.replace('_', ' ') for reason in booking.blockers)}"
+            if booking.blockers else "clears the booking checks"
+        )
+        details.append(f"{booking.key[0]} at USD {_amount(booking.price_usd)}: {count} ({status}).")
+    return " ".join((
+        start, *details, f"Leave USD {_amount(plan.unallocated_budget_usd)} unallocated under the one-block limit.",
+    ))
+
+
+def _rationale(
+    request: Request, plan: Plan, shared_cap: SharedAdCap | None,
+    bookings: tuple[WholeBooking, ...] | None,
+) -> str:
+    if bookings is not None:
+        return _booking_rationale(plan, bookings)
     objective = {
         "cost_per_outcome": "cost per qualifying outcome",
         "max_confirmed_outcomes": "qualifying outcomes",
@@ -258,14 +306,16 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
     verified = verify_or_repair(tools)
     plan, request = verified.plan, tools.request
     comparisons = _comparisons(tools, plan)
-    metrics = [_decision_metric(candidate, request) for candidate in plan.candidates]
+    bookings = booking_options(tools, plan.candidates)
+    bookings_by_key = {option.key: option for option in bookings or ()}
+    metrics = [_decision_metric(candidate, request, bookings_by_key.get(candidate.key)) for candidate in plan.candidates]
     shared_cap = request_shared_ad_cap(request)
     creatives = plan_creatives(tools, plan)
     experiment = plan_experiment(tools, plan, creatives)
     if experiment.item is not None:
         comparisons.append(experiment.item)
     evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap, creatives, experiment)
-    rationale = _rationale(request, plan, shared_cap)
+    rationale = _rationale(request, plan, shared_cap, bookings)
     if experiment.note:
         rationale += " " + experiment.note
     if experiment.item and experiment.item.get("test_options"):
@@ -327,6 +377,11 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         "initial_violations": [violation.code for violation in verified.initial_violations],
         "explanation_mode": explanation_mode,
     }
+    if bookings is not None:
+        trace["whole_bookings"] = [
+            {"ad_id": option.key[0], "scope_id": option.key[1], **_booking_forecast(option)}
+            for option in bookings
+        ]
     if experiment.gate is not None:
         trace["experiment_gate"] = {
             "ad_id": experiment.gate.ad_id, "scope_id": experiment.gate.scope_id,

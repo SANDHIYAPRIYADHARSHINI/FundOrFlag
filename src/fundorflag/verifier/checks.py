@@ -6,6 +6,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from fundorflag.engine import Plan, build_plan
+from fundorflag.engine.bookings import booking_options, choose_booking
 from fundorflag.engine.limits import request_shared_ad_cap
 from fundorflag.engine.metrics import build_candidates, meets_secondary_limit
 from fundorflag.engine.models import ZERO
@@ -76,6 +77,25 @@ def verify_plan(tools: CaseTools, plan: Plan) -> tuple[Violation, ...]:
         violations.append(Violation("case_id", "The plan belongs to a different request."))
     if plan.candidates != candidates:
         violations.append(Violation("candidate_metrics", "Plan metrics differ from the retrieved evidence."))
+
+    options = booking_options(tools, candidates)
+    if options is not None:
+        eligible_quotes = {option.key: option for option in options if not option.blockers}
+        best = choose_booking(options)
+        if len(plan.allocations) > 1 or any(
+            line.key not in eligible_quotes or line.amount_usd != eligible_quotes[line.key].price_usd
+            for line in plan.allocations
+        ):
+            violations.append(Violation(
+                "indivisible_booking", "Book at most one eligible placement at its full signed block price.",
+            ))
+        elif best is not None and (
+            not plan.allocations
+            or eligible_quotes[plan.allocations[0].key].projected_outcomes < best.projected_outcomes
+        ):
+            violations.append(Violation(
+                "weaker_whole_booking", "An eligible whole block supports more projected qualifying outcomes.",
+            ))
 
     spent = ZERO
     scope_spend = defaultdict(lambda: ZERO)

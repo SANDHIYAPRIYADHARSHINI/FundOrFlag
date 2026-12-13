@@ -5,13 +5,13 @@ from decimal import ROUND_DOWN
 
 from fundorflag.tools import CaseTools
 
+from .bookings import booking_options, choose_booking
 from .limits import request_shared_ad_cap
 from .metrics import build_candidates
-from .models import Allocation, CENT, Plan, ZERO
+from .models import Allocation, Candidate, CENT, Plan, ZERO
 
 
-def build_plan(tools: CaseTools) -> Plan:
-    candidates = build_candidates(tools)
+def _allocate_split(tools: CaseTools, candidates: tuple[Candidate, ...]) -> tuple[Allocation, ...]:
     ranked = sorted(
         (candidate for candidate in candidates if not candidate.blockers and candidate.score is not None),
         key=lambda candidate: (-candidate.score, candidate.scope_id, candidate.ad_id),
@@ -42,7 +42,20 @@ def build_plan(tools: CaseTools) -> Plan:
             shared_spend += amount
         remaining -= amount
 
+    return tuple(allocations)
+
+
+def build_plan(tools: CaseTools) -> Plan:
+    candidates = build_candidates(tools)
+    options = booking_options(tools, candidates)
+    if options is None:
+        allocations = _allocate_split(tools, candidates)
+    else:
+        selected = choose_booking(options)
+        allocations = (Allocation(*selected.key, selected.price_usd),) if selected else ()
+    remaining = tools.request.budget_usd - sum((line.amount_usd for line in allocations), ZERO)
+
     evidence_ids = dict.fromkeys((tools.request.case_id,))
     for candidate in candidates:
         evidence_ids.update(dict.fromkeys(candidate.evidence_ids))
-    return Plan(tools.request.case_id, tuple(allocations), remaining, candidates, tuple(evidence_ids))
+    return Plan(tools.request.case_id, allocations, remaining, candidates, tuple(evidence_ids))

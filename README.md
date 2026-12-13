@@ -47,7 +47,7 @@ python evaluation/main.py --run-dir output/scored --split scored
 
 To replay the sample CSV, use `python evaluation/main.py --run-dir output/samples --split sample`. The evaluator writes `evaluation.md`, `usage_report.md`, and a filterable `dashboard.html` in the run's `evaluation/` folder. The reported call, token, and cost totals are tied to the run's manifest. A failure exit leaves the reports available for debugging.
 
-The experiment-enabled scored development run reports 490 passes and 10 failures for indivisible rollout bookings. Correct those rollouts and rerun the evaluator before preparing submission artifacts.
+The offline development runs passed the local evaluator for all 37 sample and 500 scored cases. Requests for a single signed rollout block compare projected qualifying outcomes from the matching settled delivery and fund at most one full quote. Live model usage and the official HackerRank score are unverified.
 
 
 ## Run the tests

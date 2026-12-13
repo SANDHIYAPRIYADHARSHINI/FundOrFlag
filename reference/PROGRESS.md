@@ -11,6 +11,7 @@
 | Evaluator, usage report, dashboard, and stress tests | `feat/04-evaluator` | Merged into main on GitHub in PR #8. | 2026-12-13 |
 | Enforce request-level shared ad caps in the allocator | `fix/request-shared-ad-caps` | Merged into main on GitHub in PR #9. | 2026-12-13 |
 | Creative analysis and repair | `feat/05-creative-analysis` | Merged into main on GitHub in PR #10. | 2026-12-13 |
-| A/B experiment planner | `feat/06-ab-experiment-planner` | Pushed. Forty-one tests passed. Generated 97 scored proposals and resolved the experiment-design reviews. Awaiting merge. | 2026-12-13 |
-| Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Submission blocker. The scored evaluator found 10 cases where the allocator split a signed whole-block booking. Pending experiment planner merge. | 2026-12-13 |
-| Remaining features in tier order | One branch per feature | Comparison reviewer follows the indivisible-booking fix | |
+| A/B experiment planner | `feat/06-ab-experiment-planner` | Merged into main on GitHub in PR #11. | 2026-12-13 |
+| Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Pushed. Corrected all 10 whole-block plans. 44 tests passed. Local evaluator passed all 37 sample and 500 scored cases. Awaiting merge. | 2026-12-13 |
+| Comparison reviewer | `feat/07-comparison-reviewer` | Next after the indivisible-booking fix merges. | |
+| Remaining features in tier order | One branch per feature | Continue in the documented tier order. | |
