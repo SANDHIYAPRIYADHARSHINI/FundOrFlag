@@ -8,6 +8,16 @@ Start with [the project reference](reference/README.md) before working on a task
 
 Follow the data tools, planner, evaluator, and dashboard in [the progress log](reference/PROGRESS.md).
 
+## Reproduce the scored CSV
+
+Install Python 3.11 or later and run `python -m pip install -e .` from the extracted solution directory. With the unchanged kickoff dataset available, run this command from that directory.
+
+```powershell
+python main.py --dataset "C:\path\to\kickoff\dataset"
+```
+
+The generated CSV is `output/scored/output.csv`. Add `--output-dir .` to write the CSV and run records at the root instead. The default mode is deterministic and offline. The packaged run made zero model calls and cost USD 0. The `traces/run.json` manifest binds the submitted CSV to the recorded traces and model usage.
+
 ## Generate the sample CSV
 
 Install the package from the repository root, then use the supplied challenge dataset.
