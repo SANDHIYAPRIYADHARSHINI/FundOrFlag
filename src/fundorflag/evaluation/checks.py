@@ -8,9 +8,12 @@ from decimal import Decimal, ROUND_HALF_UP
 from fundorflag.engine import Allocation, Candidate, Metric, build_plan
 from fundorflag.engine.limits import request_shared_ad_cap
 from fundorflag.io import validate_row
+from fundorflag.features.creative_evidence import media_evidence_ids
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
 from fundorflag.verifier import verify_plan
+
+from .creative import check_creative
 
 _TEST_REQUEST = re.compile(
     r"\b(?:propose|recommend|draft|design|sketch|plan|specify|outline|set up)\b"
@@ -77,6 +80,8 @@ def _check_trace(
     trace_ids = trace.get("evidence_ids")
     if not isinstance(trace_ids, list) or not all(isinstance(id_, str) for id_ in trace_ids) or set(trace_ids) != cited:
         problems.append(Finding("Evidence", "trace_sources", "Trace and CSV cite different source IDs."))
+    if trace.get("creative_recommendations", []) != row["creative_recommendations_json"]:
+        problems.append(Finding("Evidence", "trace_creative", "Trace and CSV give different creative recommendations."))
     if (
         trace.get("allocation") != row["allocations_json"]
         or trace.get("unallocated_budget_usd") != row["unallocated_budget_usd"]
@@ -91,18 +96,20 @@ def _known_sources(tools: CaseTools) -> set[str]:
     scope = tools.scope()
     known = {tools.request.case_id, tools.request.campaign_id, tools.brief().source_path}
     known.update(row["scope_id"] for row in scope.client_scopes + scope.peer_scopes)
+    ads = {row["ad_id"] for row in scope.active_ad_limits}
     for row in scope.active_ad_limits:
         if max(row["reported_on"], row["effective_on"]) <= cutoff:
             known.update((row["limit_id"], row["ad_id"]))
     for row in tools.deliveries():
         if row["delivery_date"] <= cutoff:
             known.update((row["delivery_id"], row["ad_id"]))
+            ads.add(row["ad_id"])
     for rows, key in (
         (tools.outcomes(), "report_id"), (tools.secondary(), "report_id"),
         (tools.ab_tests(), "comparison_id"), (tools.video_segments(), "segment_report_id"),
     ):
         known.update(row[key] for row in rows if row["reported_on"] <= cutoff)
-    return known
+    return known | media_evidence_ids(tools, ads)
 
 
 def _metric_matches(exported: dict, expected: Metric) -> bool:
@@ -248,14 +255,7 @@ def _comparison_findings(
             findings.append(Finding("Reasoning", "missing_test_timing", "Explain whether delivery and reporting fit the requested test deadline."))
 
     for recommendation in row["creative_recommendations_json"]:
-        ad_id = recommendation["ad_variant_id"]
-        if ad_id is not None and ad_id not in cited:
-            findings.append(Finding("Evidence", "uncited_creative", ad_id))
-        if recommendation.get("reference"):
-            findings.append(Finding(
-                "Reasoning", "creative_detail_review",
-                "Confirm the timestamp, image detail, or copy reference against the original creative.", review=True,
-            ))
+        findings.extend(Finding("Reasoning", code, detail) for code, detail in check_creative(tools, recommendation, cited))
     return findings
 
 

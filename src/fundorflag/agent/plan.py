@@ -7,6 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Candidate, Metric, Plan
 from fundorflag.engine.limits import SharedAdCap, request_shared_ad_cap
+from fundorflag.features.creative import CreativeProposal, plan_creatives
 from fundorflag.io.output import json_number
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
@@ -22,6 +23,7 @@ _ACTIONS = {
     "insufficient_primary_evidence": "settled qualifying outcomes",
     "secondary_limit_failed": "comparable settled data that meets the secondary limit",
     "secondary_limit_unverified": "a complete secondary review that meets the limit",
+    "creative_clearance_unverified": "a served asset that confirms the current creative clearance",
     "nonpositive_conservative_return": "stronger evidence of positive net contribution",
 }
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
@@ -122,7 +124,8 @@ def _comparisons(tools: CaseTools, plan: Plan) -> list[dict]:
 
 
 def _evidence(
-    tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[dict], shared_cap: SharedAdCap | None
+    tools: CaseTools, plan: Plan, brief_path: str, comparisons: list[dict],
+    shared_cap: SharedAdCap | None, creatives: tuple[CreativeProposal, ...],
 ) -> list[dict]:
     request = tools.request
     notes = {
@@ -164,10 +167,27 @@ def _evidence(
             if row["numerator"] is not None else "numerator unavailable"
         )
         notes[row["report_id"]] = f"{row['metric']} for {row['delivery_id']}: {counts}."
+    creative_ids = {item.item["ad_variant_id"] for item in creatives}
+    creative_ids.update(candidate.ad_id for candidate in plan.candidates if candidate.creative_clearance)
+    for ad_id in creative_ids:
+        reviewed = tools.creative_inspect(ad_id)
+        notes.setdefault(ad_id, "Catalog creative, body copy, and CTA for this creative observation.")
+        for asset in reviewed.assets:
+            if asset.local_file is not None:
+                notes[asset.source_path] = f"Original media linked to {ad_id}, used to verify creative details."
+    for segment in tools.video_segments():
+        notes[segment["segment_report_id"]] = (
+            f"Original video window {segment['segment_start_ms']}?{segment['segment_end_ms']} ms for "
+            f"{segment['delivery_id']}. Recorded {segment['cta_clicks']} CTA clicks from "
+            f"{segment['playbacks_at_start']} playbacks at the start."
+        )
     comparison_ids = [item["comparison_id"] for item in comparisons]
     for id_ in comparison_ids:
         notes[id_] = "Recorded arm membership and comparison design visible at cutoff."
-    cited = dict.fromkeys((*plan.evidence_ids, brief_path, *comparison_ids))
+    cited = dict.fromkeys((
+        *plan.evidence_ids, brief_path, *comparison_ids,
+        *(source_id for item in creatives for source_id in item.evidence_ids),
+    ))
     return [{"source_id": id_, "detail": notes[id_]} for id_ in cited]
 
 
@@ -192,6 +212,12 @@ def _rationale(request: Request, plan: Plan, shared_cap: SharedAdCap | None) -> 
         start = f"Hold the rollout budget until a placement supports {objective} and clears the secondary limit."
     else:
         start = "The request has no rollout budget."
+    clearances = [c for c in plan.candidates if c.creative_clearance is not None]
+    if clearances:
+        start += " " + " ".join(
+            f"{candidate.ad_id} in {candidate.scope_id}: {candidate.creative_clearance.detail}"
+            for candidate in clearances
+        )
     if shared_cap is not None:
         ads = " and ".join(shared_cap.ad_ids)
         if shared_cap.amount_usd is None:
@@ -229,7 +255,8 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
     comparisons = _comparisons(tools, plan)
     metrics = [_decision_metric(candidate, request) for candidate in plan.candidates]
     shared_cap = request_shared_ad_cap(request)
-    evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap)
+    creatives = plan_creatives(tools, plan)
+    evidence = _evidence(tools, plan, brief.source_path, comparisons, shared_cap, creatives)
     rationale = _rationale(request, plan, shared_cap)
     usage = None
     explanation_mode = "deterministic"
@@ -256,7 +283,7 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         ],
         "unallocated_budget_usd": _amount(plan.unallocated_budget_usd),
         "decision_metrics_json": metrics,
-        "creative_recommendations_json": [],
+        "creative_recommendations_json": [proposal.item for proposal in creatives],
         "comparisons_json": comparisons,
         "evidence_refs_json": evidence,
         "rationale": rationale,
@@ -272,6 +299,12 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
             for candidate in plan.candidates
         ],
         "comparison_ids": [comparison["comparison_id"] for comparison in comparisons],
+        "creative_recommendations": row["creative_recommendations_json"],
+        "creative_clearances": [
+            {"ad_id": c.ad_id, "scope_id": c.scope_id, "approved": c.creative_clearance.approved,
+             "detail": c.creative_clearance.detail, "source_ids": c.creative_clearance.evidence_ids}
+            for c in plan.candidates if c.creative_clearance is not None
+        ],
         "allocation": row["allocations_json"],
         "unallocated_budget_usd": row["unallocated_budget_usd"],
         "verified": True,

@@ -3,6 +3,7 @@
 from hashlib import sha256
 from pathlib import Path
 
+from fundorflag.features.creative import needs_peer_creative
 from fundorflag.io.output import atomic_text, compact_json, write_jsonl, write_output
 from fundorflag.tools import Dataset
 
@@ -24,7 +25,12 @@ def run_batch(
 
     with Dataset(dataset_path) as data:
         requests = data.requests(sample=sample)
-        results = [run_case(data.case(request.case_id, sample=sample), model) for request in requests]
+        results = [
+            run_case(data.case(
+                request.case_id, sample=sample, include_peers=needs_peer_creative(request.question)
+            ), model)
+            for request in requests
+        ]
 
     csv_path = output_dir / "output.csv"
     traces = [result.trace for result in results]
