@@ -8,6 +8,7 @@ from fundorflag.io.output import atomic_text
 
 _STYLE = """
 .hero{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2rem}
+.hero > div:not(.velaris-hero){position:relative;z-index:1}
 .audit{display:flex;align-items:center;gap:1rem;padding:.85rem 1.15rem .85rem .85rem;border:1px solid #ffffff33;border-radius:1.05rem;background:#ffffff0e}
 .ring{display:grid;place-items:center;width:5.2rem;aspect-ratio:1;border-radius:50%;background:conic-gradient(#a6f0da var(--rate),#ffffff26 0)}
 .ring strong{display:grid;place-items:center;width:calc(100% - .65rem);aspect-ratio:1;border-radius:50%;background:#373061;font-size:1.3rem;font-variant-numeric:tabular-nums}
@@ -73,6 +74,22 @@ render();
 """
 
 
+def _hero_assets(directory: Path) -> tuple[str, str, str]:
+    """Serve the optional local React enhancement beside the generated report."""
+    dist = Path(__file__).resolve().parents[3] / "app" / "dist"
+    assets = ("velaris.js", "velaris.css")
+    if not all((dist / name).is_file() for name in assets):
+        return "", "", ""
+    for name in assets:
+        with atomic_text(directory / "_assets" / name) as stream:
+            stream.write((dist / name).read_text(encoding="utf-8"))
+    return (
+        '<link rel="stylesheet" href="_assets/velaris.css">',
+        '<div id="velaris-hero" class="velaris-hero"></div>',
+        '<script defer src="_assets/velaris.js"></script>',
+    )
+
+
 def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[str, str] | None = None) -> None:
     split = "Sample run" if sample else "Scored development run"
     evidence_pages = evidence_pages or {}
@@ -108,12 +125,13 @@ def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[st
             f'<td class="num">{item.evidence_count}</td><td>{detail}</td></tr>'
         )
     header = brand_bar("dashboard.html", (("Case report", "evaluation.md"), ("Usage report", "usage_report.md")))
+    stylesheet, hero, script = _hero_assets(path.parent)
     with atomic_text(path) as stream:
         stream.write(f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FundOrFlag · Evaluation</title><style>{BASE_STYLES}{_STYLE}</style></head><body>{header}
+<title>FundOrFlag · Evaluation</title>{stylesheet}<style>{BASE_STYLES}{_STYLE}</style></head><body>{header}
 <main class="shell" id="main">
-<section class="hero" aria-labelledby="title">
+<section class="hero" aria-labelledby="title">{hero}
 <div><span class="eyebrow">{split}</span><h1 id="title">Evaluation dashboard</h1>
 <p>Every dollar has a receipt.</p></div>
 <div class="audit"><div class="ring" style="--rate:{rate:.2f}%" aria-label="{rate:.1f}% of cases passed"><strong>{rate:.0f}%</strong></div>
@@ -132,5 +150,5 @@ def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[st
 <div class="table-footer"><output id="shown" aria-live="polite">{count:,} cases</output>
 <div class="actions" id="pagination" hidden><button class="button" id="previous" type="button">Previous</button>
 <span id="page"></span><button class="button" id="next" type="button">Next</button></div></div></section>
-</main><script>{_SCRIPT}</script></body></html>
+</main><script>{_SCRIPT}</script>{script}</body></html>
 """)

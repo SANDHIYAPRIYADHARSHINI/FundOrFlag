@@ -1,0 +1,40 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+.velaris-hero {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.velaris-hero canvas {
+  opacity: 0.83;
+}
+
+.velaris-shade {
+  background: linear-gradient(110deg, #171633b8 5%, #241c4b52 55%, #33266024);
+}
+
+.velaris-hero canvas[hidden] + div .velaris-shade {
+  display: none;
+}
+
+.velaris-toggle {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.52rem;
+  pointer-events: auto;
+  color: #f5efff;
+  background: #231b4f;
+  border: 1px solid #ffffff5c;
+  padding: 0.17rem 0.55rem;
+  border-radius: 0.42rem;
+  font-size: 0.69rem;
+}
+
+.velaris-toggle:hover {
+  background: #4e3b87;
+}
