@@ -7,6 +7,7 @@ name = "fundorflag"
 version = "0.1.0"
 description = "Campaign ad budget planning with traceable evidence"
 requires-python = ">=3.11"
+dependencies = ["jsonschema>=4.23,<5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

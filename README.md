@@ -8,12 +8,26 @@ Start with [the project reference](reference/README.md) before working on a task
 
 Follow the data tools, planner, evaluator, and dashboard in [the progress log](reference/PROGRESS.md).
 
-## Run the data-tool tests
+## Generate the sample CSV
 
-Use Python 3.11 or newer from the repository root. Set `FUNDORFLAG_DATASET` to the supplied checkout's `dataset/` directory to include the integration test, or leave it unset to run only the SQLite fixture tests.
+Install the package from the repository root, then use the supplied challenge dataset.
 
 ```powershell
-$env:PYTHONPATH = Join-Path (Get-Location) 'src'
+python -m pip install -e .
+$env:FUNDORFLAG_DATASET = 'C:\path\to\kickoff\dataset'
+python scripts/run_sample.py
+```
+
+The sample run writes `output/samples/output.csv`, `case_traces.jsonl`, `model_usage.jsonl`, and `run.json`. It uses deterministic explanations by default and makes no model calls. The CSV is validated against the challenge field guide and contains one row per sample case.
+
+For optional model-assisted explanations, export `OPENAI_API_KEY` and `FUNDORFLAG_MODEL` in your shell and run `python scripts/run_sample.py --mode openai --output-dir output/model-samples`. Set `FUNDORFLAG_INPUT_USD_PER_MILLION` and `FUNDORFLAG_OUTPUT_USD_PER_MILLION` if you want per-call estimated costs. Missing costs and unreported token counts are recorded as unknown. An unsuccessful model response leaves the verified deterministic explanation in place. Budget arithmetic and verification run locally. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+
+## Run the tests
+
+After installing the package with Python 3.11 or newer, run the tests from the repository root. Set `FUNDORFLAG_DATASET` to include the official dataset integration tests.
+
+```powershell
 $env:FUNDORFLAG_DATASET = 'C:\path\to\kickoff\dataset'
 python -m unittest discover -s tests -v
 ```

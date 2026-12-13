@@ -44,6 +44,13 @@ The engine groups campaign deliveries by ad and scope. It sums the requested qua
 The allocator ranks on a one-sided 95% Poisson score lower bound. Cost and outcome objectives use the conservative outcomes-per-dollar rate. Net value applies the unit contribution after incentives and subtracts spend. The verifier reconstructs candidate metrics and checks eligibility, evidence IDs and cutoff, ad and scope caps, projected secondary limits, and total budget before output generation.
 
 
+## Agent and CSV generation
+
+`fundorflag.agent.run_case(case_tools)` builds a verified plan, prepares a structured row, and records evidence, placements, validation status, and explanation mode for the evaluator. It describes the completed comparisons visible at cutoff. Advanced creative inspection and proposed tests are subsequent features. Passing a Responses API adapter enables an optional qualitative sentence on the verified plan without altering its structured fields.
+
+`fundorflag.agent.batch.run_batch(..., sample=True)` writes the CSV, per-case JSONL traces, model usage JSONL, and a run manifest containing the CSV checksum. The CSV writer validates each field against the published layout, checks exact case coverage and budget reconciliation, and atomically replaces the file. Generated outputs are ignored by Git.
+
+
 ## Data flow
 
 1. Read the request, campaign brief, budget, constraints, and `as_of` cutoff.
