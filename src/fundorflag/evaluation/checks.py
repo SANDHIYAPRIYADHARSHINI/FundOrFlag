@@ -3,10 +3,10 @@
 import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 from fundorflag.engine import Allocation, Candidate, Metric, build_plan
+from fundorflag.engine.limits import request_shared_ad_cap
 from fundorflag.io import validate_row
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
@@ -34,11 +34,6 @@ _PER_ARM_PRICE = re.compile(
 _ONE_TIME_FEE = re.compile(
     r"(?:\$\s*(\d+(?:\.\d+)?)\s*(?:one[- ]time|setup|production|creative)\s+fee"
     r"|(?:one[- ]time|setup|production|creative)\s+\$\s*(\d+(?:\.\d+)?)\s+(?:setup\s+)?fee)",
-    re.IGNORECASE,
-)
-_SHARED_ADS = re.compile(r"shared cap covers (ad_\d+) and (ad_\d+) together", re.IGNORECASE)
-_SHARED_DATED_CAP = re.compile(
-    r"shared cap published and effective on (\d{4}-\d{2}-\d{2}) (?:is|was) \$([\d,]+(?:\.\d+)?)",
     re.IGNORECASE,
 )
 _CLAIM_NUMBER = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?!\w|\.\d)")
@@ -264,32 +259,6 @@ def _comparison_findings(
     return findings
 
 
-def _request_cap_finding(request: Request, allocations: tuple[Allocation, ...]) -> Finding | None:
-    """Check combined ad caps stated directly in the request."""
-    group = _SHARED_ADS.search(request.question)
-    if group is None:
-        return None
-    snapshots = [
-        (date.fromisoformat(raw_date), Decimal(amount.replace(",", "")))
-        for raw_date, amount in _SHARED_DATED_CAP.findall(request.question)
-    ]
-    effective = [(day, amount) for day, amount in snapshots if day <= request.as_of]
-    if not effective:
-        return Finding(
-            "Decision", "shared_cap_review", "The request names a shared ad cap without a verified amount at cutoff.",
-            review=True,
-        )
-    effective_on, cap = max(effective)
-    ids = group.groups()
-    spend = sum((item.amount_usd for item in allocations if item.ad_id in ids), Decimal(0))
-    if spend > cap:
-        return Finding(
-            "Decision", "request_shared_cap",
-            f"{', '.join(ids)} receive USD {spend} against their USD {cap} shared cap effective {effective_on}.",
-        )
-    return None
-
-
 def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
     """Rebuild the source-derived plan and assess the exported row independently of its trace."""
     request = tools.request
@@ -327,9 +296,12 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
         unallocated_budget_usd=Decimal(row["unallocated_budget_usd"]),
         evidence_ids=tuple(sorted(cited & engine_sources)),
     )
-    cap_finding = _request_cap_finding(request, submitted.allocations)
-    if cap_finding:
-        findings.append(cap_finding)
+    shared_cap = request_shared_ad_cap(request)
+    if shared_cap is not None and shared_cap.amount_usd is None:
+        findings.append(Finding(
+            "Decision", "shared_cap_review", "The request names a shared ad cap without a verified amount at cutoff.",
+            review=True,
+        ))
     violations = verify_plan(tools, submitted)
     findings.extend(Finding(
         "Evidence" if violation.code.endswith("evidence_ref") else "Decision",
@@ -339,7 +311,7 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
         def objective(plan):
             return sum((candidates[line.key].score or Decimal(0)) * line.amount_usd for line in plan.allocations)
 
-        if not cap_finding and not _SHARED_ADS.search(request.question) and objective(submitted) + Decimal("0.000000001") < objective(expected):
+        if objective(submitted) + Decimal("0.000000001") < objective(expected):
             findings.append(Finding(
                 "Decision", "weaker_supported_allocation",
                 "An eligible allocation has a higher conservative objective value.", review=True,

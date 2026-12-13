@@ -5,6 +5,7 @@ from decimal import ROUND_DOWN
 
 from fundorflag.tools import CaseTools
 
+from .limits import request_shared_ad_cap
 from .metrics import build_candidates
 from .models import Allocation, CENT, Plan, ZERO
 
@@ -18,6 +19,8 @@ def build_plan(tools: CaseTools) -> Plan:
 
     remaining = tools.request.budget_usd
     spent_by_scope = defaultdict(lambda: ZERO)
+    shared_cap = request_shared_ad_cap(tools.request)
+    shared_spend = ZERO
     allocations = []
     for candidate in ranked:
         if remaining < CENT:
@@ -27,11 +30,16 @@ def build_plan(tools: CaseTools) -> Plan:
             ceilings.append(candidate.spend_ceiling_usd)
         if candidate.scope_cap_usd is not None:
             ceilings.append(candidate.scope_cap_usd - spent_by_scope[candidate.scope_id])
+        uses_shared_cap = shared_cap is not None and candidate.ad_id in shared_cap.ad_ids
+        if uses_shared_cap:
+            ceilings.append((shared_cap.amount_usd or ZERO) - shared_spend)
         amount = min(ceilings).quantize(CENT, rounding=ROUND_DOWN)
         if amount <= ZERO:
             continue
         allocations.append(Allocation(candidate.ad_id, candidate.scope_id, amount))
         spent_by_scope[candidate.scope_id] += amount
+        if uses_shared_cap:
+            shared_spend += amount
         remaining -= amount
 
     evidence_ids = dict.fromkeys((tools.request.case_id,))
