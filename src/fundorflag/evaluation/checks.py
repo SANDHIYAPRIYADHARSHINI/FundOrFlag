@@ -13,6 +13,7 @@ from fundorflag.features.experiment_terms import quote_slots, result_deadline
 from fundorflag.features.experiments import assess_options, asks_for_experiment, zero_outcome_gate
 from fundorflag.features.unlock_budget import budget_review
 from fundorflag.io import validate_row
+from fundorflag.io.output import json_secondary_audit
 from fundorflag.features.creative_evidence import media_evidence_ids
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
@@ -281,6 +282,9 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
 
     bookings = booking_options(tools, expected.candidates)
     bookings_by_key = {option.key: option for option in bookings or ()}
+    audits = {key: json_secondary_audit(c.secondary_audit)
+              for key, c in candidates.items() if c.secondary_audit is not None}
+    observed_audits = {}
     checked_forecasts = set()
     metrics = row["decision_metrics_json"]
     for entry in metrics:
@@ -292,6 +296,8 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
         if not _placement_matches(entry, candidate, request):
             findings.append(Finding("Reasoning", "metric_mismatch", f"{key[0]} in {key[1]} disagrees with source counts or status."))
 
+        if "secondary_audit" in entry:
+            observed_audits[key] = entry["secondary_audit"]
         if key in bookings_by_key:
             checked_forecasts.add(key)
             if not _booking_forecast_matches(entry.get("booking_forecast"), bookings_by_key[key]):
@@ -299,6 +305,12 @@ def evaluate_case(tools: CaseTools, row: dict, trace: dict | None) -> Verdict:
     for key in sorted(bookings_by_key.keys() - checked_forecasts):
         findings.append(Finding("Reasoning", "missing_booking_forecast", f"{key[0]} in {key[1]} is missing its signed block projection."))
 
+    if audits != observed_audits:
+        findings.append(Finding("Reasoning", "secondary_audit_bounds", "Audit rates or tolerable misroutes disagree with cutoff evidence."))
+    if trace is not None and trace.get("secondary_audits", []) != [
+        {"ad_variant_id": key[0], "scope_id": key[1], **audit} for key, audit in audits.items()
+    ]:
+        findings.append(Finding("Evidence", "secondary_audit_trace", "The trace does not match the fixed-cohort audit."))
     engine_sources = set(expected.evidence_ids)
     submitted = replace(
         expected,

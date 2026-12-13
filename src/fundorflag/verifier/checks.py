@@ -132,8 +132,12 @@ def verify_plan(tools: CaseTools, plan: Plan) -> tuple[Violation, ...]:
             violations.append(Violation("remaining_capacity", label))
         if candidate.meets_secondary_limit is True and candidate.settled_spend_usd > ZERO:
             scale = Fraction(amount) / Fraction(candidate.settled_spend_usd)
-            projected_reviews += scale * candidate.secondary_denominator
-            projected_secondary += scale * candidate.secondary_numerator
+            if (audit := candidate.secondary_audit) is not None:
+                projected_reviews += scale * audit.cohort_size
+                projected_secondary += scale * audit.max_misroutes
+            else:
+                projected_reviews += scale * candidate.secondary_denominator
+                projected_secondary += scale * candidate.secondary_numerator
 
     for key, occurrences in placements.items():
         if occurrences > 1:

@@ -11,6 +11,7 @@ from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
 
 from .models import Candidate, Metric, MetricStatus, ZERO
+from .secondary_audit import routing_audit
 
 _LIMIT_OPERATORS = {"<=": le, ">=": ge, "<": lt, ">": gt, "=": eq, "==": eq}
 _ONE_SIDED_95_Z = Decimal("1.6448536269514722")
@@ -139,6 +140,9 @@ def _build_candidate(
     count, spend, primary, score, secondary_metric, meets, numerator, denominator = measure_cohort(
         request, deliveries, outcomes, secondary,
     )
+    audit = routing_audit(tools, deliveries, secondary) if meets is None else None
+    if audit is not None:
+        meets = audit.passes
     delivery_ids = [row["delivery_id"] for row in deliveries]
     primary_reports = [outcomes[id_] for id_ in delivery_ids if id_ in outcomes]
     secondary_reports = [secondary[id_] for id_ in delivery_ids if id_ in secondary]
@@ -181,6 +185,7 @@ def _build_candidate(
         expected_settlement_dates=expected_settlement_dates,
         evidence_ids=tuple(dict.fromkeys(source_ids)),
         creative_clearance=clearance,
+        secondary_audit=audit,
     )
 
 

@@ -45,6 +45,22 @@ def json_metric(metric) -> dict:
     return {"name": metric.name, "value": json_number(value), "unit": metric.unit, "status": metric.status}
 
 
+def json_secondary_audit(audit) -> dict:
+    return {
+        "delivery_id": audit.delivery_id,
+        "report_id": audit.report_id,
+        "cohort_size": audit.cohort_size,
+        "adjudicated": audit.adjudicated,
+        "unresolved": audit.unresolved,
+        "observed_misroutes": audit.observed_misroutes,
+        "max_misroutes": audit.max_misroutes,
+        "max_additional_misroutes": audit.max_additional_misroutes,
+        "best_rate_pct": json_number(audit.best_rate_pct),
+        "worst_rate_pct": json_number(audit.worst_rate_pct),
+        "passes_worst_case": audit.passes,
+    }
+
+
 def write_output(path: Path, rows: list[dict], budgets: dict[str, Decimal]) -> None:
     """Validate exact case coverage and replace the output only on success."""
     case_ids = [row["case_id"] for row in rows]

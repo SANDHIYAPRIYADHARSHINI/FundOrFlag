@@ -50,6 +50,17 @@ _DECISION_METRIC = _object(
         "secondary": _object(_SECONDARY_FIELDS),
         "spend_usd": _CURRENCY,
         "qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},
+        "secondary_audit": _object({
+            "delivery_id": _TEXT, "report_id": _TEXT,
+            "cohort_size": {"type": "integer", "minimum": 1},
+            **{name: {"type": "integer", "minimum": 0} for name in (
+                "adjudicated", "unresolved", "observed_misroutes", "max_misroutes",
+                "max_additional_misroutes",
+            )},
+            "best_rate_pct": {"type": "number", "minimum": 0, "maximum": 100},
+            "worst_rate_pct": {"type": "number", "minimum": 0, "maximum": 100},
+            "passes_worst_case": _BOOL,
+        }),
         "booking_forecast": _object({
             "quote_id": _TEXT, "delivery_id": _NULLABLE_TEXT, "quoted_spend_usd": _CURRENCY,
             "projected_qualifying_outcomes": {"type": ["integer", "null"], "minimum": 0},

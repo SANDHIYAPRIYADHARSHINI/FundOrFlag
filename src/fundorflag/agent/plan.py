@@ -11,7 +11,7 @@ from fundorflag.features.comparisons import review_comparisons
 from fundorflag.features.creative import CreativeProposal, plan_creatives
 from fundorflag.features.experiments import ExperimentProposal, plan_experiment
 from fundorflag.features.unlock_budget import budget_review
-from fundorflag.io.output import json_metric, json_number
+from fundorflag.io.output import json_metric, json_number, json_secondary_audit
 from fundorflag.tools import CaseTools
 from fundorflag.tools.requests import Request
 from fundorflag.verifier import verify_or_repair
@@ -57,6 +57,8 @@ def _decision_metric(candidate: Candidate, request: Request, booking: WholeBooki
         },
     }
 
+    if candidate.secondary_audit is not None:
+        result["secondary_audit"] = json_secondary_audit(candidate.secondary_audit)
     if booking is not None:
         result["booking_forecast"] = _booking_forecast(booking)
     return result
@@ -164,6 +166,27 @@ def _booking_rationale(plan: Plan, bookings: tuple[WholeBooking, ...]) -> str:
     return " ".join((start, *details))
 
 
+def _audit_rationale(candidate: Candidate, request: Request) -> str:
+    audit = candidate.secondary_audit
+    if audit is None:
+        return ""
+    result = "passes" if audit.passes else "exceeds"
+    detail = (
+        f"{candidate.ad_id} in {candidate.scope_id} has {audit.observed_misroutes} misroutes "
+        f"among {audit.adjudicated} adjudicated checkouts and {audit.unresolved} unresolved "
+        f"in the fixed audit of {audit.cohort_size}. Its best-case rate is {audit.best_rate_pct:g}% "
+        f"and its worst-case rate is {audit.worst_rate_pct:g}%. The worst case {result} the "
+        f"{request.secondary_limit_pct:g}% limit. The cohort can tolerate at most "
+        f"{audit.max_additional_misroutes} additional misroutes."
+    )
+    if audit.passes:
+        return detail + " Recheck if a signed correction changes the audit counts or the fixed cohort."
+    return detail + (
+        f" Reconsider when the signed audit shows no more than {audit.allowed_total} total misroutes "
+        "even after counting any remaining unresolved checkouts."
+    )
+
+
 def _rationale(
     request: Request, plan: Plan, shared_cap: SharedAdCap | None,
     bookings: tuple[WholeBooking, ...] | None,
@@ -180,10 +203,15 @@ def _rationale(
         booked = []
         for allocation in plan.allocations:
             candidate = by_key[allocation.key]
+            audit = candidate.secondary_audit
+            secondary = (
+                f"{audit.worst_rate_pct:g}% worst-case secondary rate" if audit else
+                f"{json_metric(candidate.secondary)['value']}% secondary result"
+            )
             booked.append(
                 f"{allocation.ad_id} in {allocation.scope_id} (USD {_amount(allocation.amount_usd)}, "
                 f"{json_metric(candidate.primary)['value']} {candidate.primary.unit} primary result, "
-                f"{json_metric(candidate.secondary)['value']}% secondary result)"
+                f"{secondary})"
             )
         start = f"Fund {', '.join(booked)} for {objective}."
     elif request.budget_usd:
@@ -202,6 +230,9 @@ def _rationale(
             start += f" Hold spending on {ads} until the request establishes an effective shared cap."
         else:
             start += f" Apply the shared USD {_amount(shared_cap.amount_usd)} cap to {ads} together."
+    for candidate in plan.candidates:
+        if candidate.secondary_audit is not None:
+            start += " " + _audit_rationale(candidate, request)
     return start
 
 
@@ -288,6 +319,12 @@ def run_case(tools: CaseTools, model: ResponsesModel | None = None) -> AgentResu
         "initial_violations": [violation.code for violation in verified.initial_violations],
         "explanation_mode": explanation_mode,
     }
+    audits = [
+        {"ad_variant_id": item["ad_variant_id"], "scope_id": item["scope"]["scope_id"], **item["secondary_audit"]}
+        for item in metrics if "secondary_audit" in item
+    ]
+    if audits:
+        trace["secondary_audits"] = audits
     if review is not None:
         trace["budget_review"] = review.trace()
     if comparison_ids:

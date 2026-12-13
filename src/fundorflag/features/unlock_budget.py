@@ -74,6 +74,11 @@ def _status_action(tools: CaseTools, candidate: Candidate, blocker: str) -> str:
     if blocker == "insufficient_primary_evidence" and candidate.qualifying_outcomes == 0:
         return f"has zero recorded {request.success_event.replace('_', ' ')} and needs positive settled qualifying outcomes"
     if blocker == "secondary_limit_failed":
+        if (audit := candidate.secondary_audit) is not None:
+            return (
+                f"has a worst-case {audit.worst_rate_pct:g}% routing rate and needs a signed audit "
+                f"bounding the cohort to at most {audit.allowed_total} total misroutes"
+            )
         return (
             f"has {candidate.secondary_numerator}/{candidate.secondary_denominator} "
             f"for {request.secondary_metric.replace('_', ' ')} and needs settled evidence "
