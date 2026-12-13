@@ -28,6 +28,13 @@
 | `video_segments` | Video segment metrics |
 | `creative_inspect` | Original creative and source timestamps |
 
+## Data tools API
+
+Construct `fundorflag.tools.Dataset(dataset_path)` as a context manager, then call `dataset.case(case_id, sample=True)` for a sample or omit `sample` for a scored case. `dataset.requests()` lists parsed requests in source order. The case object supplies `brief()`, `scope()`, `deliveries()`, `outcomes()`, `secondary()`, `ab_tests()`, `video_segments()`, and `creative_inspect(ad_id)`. Evidence records retain source IDs and can be projected with `dict(row)`.
+
+The case object caches immutable SQL results for repeated tool calls. Pass `include_peers=True` for comparable-evidence candidates. Peer scopes are returned separately from client scopes. Outcome and secondary lookups return the latest snapshot known at the cutoff. Ad limits use the most recent effective record among rows published and in effect by the cutoff. A/B lookups require two visible arms, while reported outcomes can still be pending. The creative tool supplies original asset paths and timestamp evidence for later visual inspection.
+
+
 ## Data flow
 
 1. Read the request, campaign brief, budget, constraints, and `as_of` cutoff.
