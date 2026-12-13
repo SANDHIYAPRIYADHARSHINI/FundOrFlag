@@ -5,7 +5,7 @@
 | Path | Responsibility |
 | --- | --- |
 | `src/fundorflag/tools/` | Read briefs and scoped campaign evidence. Cache SQL results and send compact tables to the agent. |
-| `src/fundorflag/engine/` | Join data, calculate metrics, enforce eligibility and caps, rank by lower confidence bound, and allocate deterministically. |
+| `src/fundorflag/engine/` | Join data, calculate metrics, enforce eligibility and caps, rank flexible spend by lower confidence bound, and select indivisible bookings using whole projected outcomes from the matched delivery. |
 | `src/fundorflag/verifier/` | Check candidate plans and evidence deterministically. Allow one repair attempt, then recheck the entire plan. |
 | `src/fundorflag/agent/` | Route tools, inspect creative assets, write explanations, and record provider, model, and input/output token counts per call. Python performs numerical calculations. |
 | `src/fundorflag/features/` | Give each implemented feature its own module. |
@@ -97,3 +97,5 @@ CSV column order follows the supplied specification.
 | `rationale` | Explanation of funding, rejected options, and evidence that could change the plan |
 
 The supplied `dataset/output_json.md` defines the nested fields. JSON cells hold arrays of objects. Metric statuses distinguish settled values, pending results, unavailable data, partial windows, and forecasts. The output writer and verifier must implement these fields and validate case coverage.
+
+For an explicit whole-booking request, the verifier rechecks the effective signed block price, eligibility, budget, caps, and settled secondary rate. The evaluator replays each booking forecast from the quote and delivery and checks the selected block against eligible alternatives.
