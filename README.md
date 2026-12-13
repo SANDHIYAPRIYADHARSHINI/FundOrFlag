@@ -55,7 +55,7 @@ python scripts/run_all.py
 python evaluation/main.py --run-dir output/scored --split scored
 ```
 
-To replay the sample CSV, use `python evaluation/main.py --run-dir output/samples --split sample`. The evaluator writes `evaluation.md`, `usage_report.md`, and a filterable `dashboard.html` in the run's `evaluation/` folder. The reported call, token, and cost totals are tied to the run's manifest. A failure exit leaves the reports available for debugging.
+To replay the sample CSV, use `python evaluation/main.py --run-dir output/samples --split sample`. The evaluator writes `evaluation.md`, `usage_report.md`, and a filterable `dashboard.html` in the run's `evaluation/` folder. Open a case from the dashboard to inspect its placement decisions, calculations, limits, and source records. Evidence pages are available for runs with valid artifact checksums and cases without hard failures. The reported call, token, and cost totals are tied to the run's manifest. A failure exit leaves the reports available for debugging.
 
 The offline development runs passed the local evaluator for all 37 sample and 500 scored cases. Requests for a single signed rollout block compare projected qualifying outcomes from the matching settled delivery and fund at most one full quote. Live model usage and the official HackerRank score are unverified.
 

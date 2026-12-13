@@ -73,7 +73,7 @@ The explanation uses the verified allocations to detect binding scope caps, ad l
 
 `fundorflag.evaluation.evaluate_run(dataset_dir, run_dir, sample=...)` reads a generated run, checks artifact checksums and case coverage, and replays the evidence, decision metrics, and verified allocations at the original cutoff. It checks recorded arm membership and source-derived arm metrics, checks stated test prices against the remaining rollout balance, and screens for missing requested creative or experiment content. Creative source interpretation and nuanced prose claims can require human review.
 
-The evaluator emits one verdict per expected case and writes a Markdown case report, a per-model usage report, and a filterable browser dashboard under the run directory's `evaluation/` folder. The original generated CSV remains intact. The command exits with an error on hard failures or run integrity errors after writing the reports.
+The evaluator emits one verdict per expected case and writes a Markdown case report, a per-model usage report, and a filterable browser dashboard under the run directory's `evaluation/` folder. Each evaluated case without a hard failure links to a standalone page with the budget, placement calculations, limit checks, budget holds, comparisons, and cutoff-visible cited source records. The original generated CSV remains intact. The command exits with an error on hard failures or run integrity errors after writing the reports.
 
 
 ## Data flow
