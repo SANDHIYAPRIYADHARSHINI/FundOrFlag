@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 const vertexShaderGLSL = `
@@ -90,7 +91,7 @@ export interface VelarisProps {
   height?: string;
   className?: string;
   children?: ReactNode;
-  showMotionControl?: boolean;
+  motionControl?: HTMLElement | null;
 }
 
 const DEFAULT_COLORS = ["#86efac", "#4ade80", "#059669", "#000000"];
@@ -140,7 +141,7 @@ export default function Velaris({
   height = "100vh",
   className,
   children,
-  showMotionControl = false,
+  motionControl,
 }: VelarisProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -274,10 +275,11 @@ export default function Velaris({
         className="pointer-events-none absolute inset-0 h-full w-full"
       />
       <div className="relative z-10 h-full w-full">{children}</div>
-      {showMotionControl && ready && !reduced && (
-        <button type="button" className="velaris-toggle z-20" onClick={toggle}>
+      {motionControl && ready && !reduced && createPortal(
+        <button type="button" className="button velaris-toggle" onClick={toggle}>
           {pausedByUser ? "Play background" : "Pause background"}
-        </button>
+        </button>,
+        motionControl,
       )}
     </div>
   );

@@ -9,7 +9,7 @@ from re import fullmatch
 
 from fundorflag.engine import build_plan
 from fundorflag.engine.limits import request_shared_ad_cap
-from fundorflag.io.dashboard_style import BASE_STYLES, brand_bar
+from fundorflag.io.dashboard_style import BASE_STYLES, backdrop_markup, brand_bar
 from fundorflag.io.output import atomic_text
 
 _STYLE = """
@@ -22,18 +22,18 @@ _STYLE = """
 .receipt h2{margin-bottom:.55rem}
 .case-panel{padding:1.15rem 1.35rem;margin:1rem 0;scroll-margin-top:1rem}
 .accordion{border:1px solid var(--line);border-radius:.7rem;margin-top:.6rem;overflow:hidden;scroll-margin-top:1rem}
-.accordion summary{font-weight:730;padding:.75rem .8rem;background:#faf9ff;overflow-wrap:anywhere}
-.accordion.funded summary{background:#ebfaf4;color:#11614a}
+.accordion summary{font-weight:730;padding:.75rem .8rem;background:var(--raised);overflow-wrap:anywhere}
+.accordion.funded summary{background:#1c382f;color:var(--good)}
 .accordion p{padding:.65rem .85rem;overflow-wrap:anywhere}
 .accordion a{font-size:.88rem}
 .accordion dl{display:grid;grid-template-columns:minmax(9rem,1fr) 2.4fr;gap:.48rem .9rem;padding:.7rem .85rem;border-block:1px solid var(--line);font-size:.89rem}
 .accordion dt{color:var(--muted)}
 .accordion dd{margin:0;overflow-wrap:anywhere}
-.accordion:target{border-color:#8272e3;box-shadow:0 0 0 2px #dbd5ff}
+.accordion:target{border-color:#8272e3;box-shadow:0 0 0 2px #6f509ab0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 .85rem}
 li{margin-bottom:.55rem;overflow-wrap:anywhere}
 .source-filter{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;color:var(--muted);font-size:.84rem;margin:.8rem 0}
-.source-filter input{flex:1;min-width:10rem;border:1px solid var(--line);border-radius:.5rem;padding:.5rem}
+.source-filter input{flex:1;min-width:10rem;border:1px solid var(--line);border-radius:.5rem;background:var(--input);padding:.5rem}
 @media(max-width:42rem){.case-panel,.receipt{padding:1rem}.summary-metrics{gap:.4rem}.metric{padding:.7rem}.accordion dl{grid-template-columns:1fr;gap:.2rem}.accordion dd{padding-bottom:.3rem}}
 """
 
@@ -145,7 +145,7 @@ def _decision_reason(candidate, amount, metric, scopes_used, shared, shared_used
     return "Eligible alternative that received no spend under the verified allocation and ranking."
 
 
-def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
+def write_case_evidence(directory: Path, tools, row: dict, trace: dict, *, backdrop: bool = False) -> str:
     """Write one safe, standalone evidence page and return its filename."""
     request = tools.request
     case_id = request.case_id
@@ -170,7 +170,8 @@ def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
                        if shared and ad_id in shared.ad_ids), Decimal(0))
     holds = trace.get("budget_review", {}).get("holds", [])
 
-    reports = brand_bar("../dashboard.html", (("Back to dashboard", "../dashboard.html"),))
+    reports = brand_bar("../dashboard.html", (("Back to dashboard", "../dashboard.html"),), backdrop=backdrop)
+    stylesheet, background, script = backdrop_markup(backdrop, "../")
     sums = (("Campaign budget", _money(request.budget_usd)), ("Allocated", _money(sum(scopes_used.values()))),
             ("Unallocated", _money(row["unallocated_budget_usd"])))
     overview = "".join(
@@ -179,7 +180,7 @@ def write_case_evidence(directory: Path, tools, row: dict, trace: dict) -> str:
     with atomic_text(directory / filename) as stream:
         stream.write(f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(case_id)} | FundOrFlag Evidence</title><style>{BASE_STYLES}{_STYLE}</style></head><body>{reports}
+<title>{escape(case_id)} | FundOrFlag Evidence</title>{stylesheet}<style>{BASE_STYLES}{_STYLE}</style></head><body>{background}{reports}
 <main id="main" class="shell"><section class="hero case"><span class="eyebrow">Evidence Explorer</span>
 <h1>{escape(case_id)}</h1><p>Evidence cutoff <time>{request.as_of.isoformat()}</time></p></section>
 <nav class="case-nav" aria-label="Case sections"><a class="button" href="#placements">Placements</a>
@@ -260,5 +261,6 @@ document.getElementById('source-filter').hidden = false;
 search.addEventListener('input', filterSources);
 window.addEventListener('hashchange', revealSource);
 revealSource();
-</script></body></html>""")
+</script>""")
+        stream.write(script + "</body></html>")
     return filename

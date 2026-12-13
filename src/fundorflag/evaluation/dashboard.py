@@ -3,15 +3,14 @@
 from html import escape
 from pathlib import Path
 
-from fundorflag.io.dashboard_style import BASE_STYLES, brand_bar
+from fundorflag.io.dashboard_style import BASE_STYLES, backdrop_markup, brand_bar
 from fundorflag.io.output import atomic_text
 
 _STYLE = """
 .hero{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2rem}
-.hero > div:not(.velaris-hero){position:relative;z-index:1}
 .audit{display:flex;align-items:center;gap:1rem;padding:.85rem 1.15rem .85rem .85rem;border:1px solid #ffffff33;border-radius:1.05rem;background:#ffffff0e}
 .ring{display:grid;place-items:center;width:5.2rem;aspect-ratio:1;border-radius:50%;background:conic-gradient(#a6f0da var(--rate),#ffffff26 0)}
-.ring strong{display:grid;place-items:center;width:calc(100% - .65rem);aspect-ratio:1;border-radius:50%;background:#373061;font-size:1.3rem;font-variant-numeric:tabular-nums}
+.ring strong{display:grid;place-items:center;width:calc(100% - .65rem);aspect-ratio:1;border-radius:50%;background:#262044;font-size:1.3rem;font-variant-numeric:tabular-nums}
 .audit dl{display:grid;gap:.2rem;font-size:.84rem;color:#eee9ff;min-width:6rem}
 .audit dl div{display:flex;justify-content:space-between;gap:1rem}
 .audit dd{margin:0;font-weight:750}
@@ -19,12 +18,12 @@ _STYLE = """
 .filters{display:flex;flex-wrap:wrap;gap:.7rem;padding:0 1.35rem 1rem}
 .filter{display:grid;gap:.24rem;font-size:.79rem;color:var(--muted);font-weight:650}
 .filter:first-of-type{flex:1 1 14rem}
-.filter input,.filter select{min-height:2.55rem;width:100%;border:1px solid #dcdcea;background:#fafafe;border-radius:.55rem;padding:.46rem .7rem;font-weight:500}
+.filter input,.filter select{min-height:2.55rem;width:100%;border:1px solid var(--line);background:var(--input);border-radius:.55rem;padding:.46rem .7rem;font-weight:500}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:.9rem;min-width:39rem}
 th,td{text-align:left;padding:.78rem 1.35rem;border-top:1px solid var(--line)}
-thead th{color:var(--muted);background:#f9f9fd;font-size:.73rem;letter-spacing:.035em;white-space:nowrap}
-tbody tr:hover{background:#faf9ff}
+thead th{color:var(--muted);background:#1d1832;font-size:.73rem;letter-spacing:.035em;white-space:nowrap}
+tbody tr:hover{background:#2b2048}
 td.num{font-variant-numeric:tabular-nums}
 .case-link{font-weight:730;text-decoration:none}
 .case-link:hover{text-decoration:underline}
@@ -32,7 +31,7 @@ td.num{font-variant-numeric:tabular-nums}
 .table-footer{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap;padding:.85rem 1.35rem;border-top:1px solid var(--line);font-size:.87rem;color:var(--muted)}
 #page{min-width:5rem;text-align:center}
 .empty{text-align:center;padding:2rem;color:var(--muted)}
-.integrity{padding:1.15rem 1.35rem;margin-bottom:1rem;border-color:#e6a69c}
+.integrity{padding:1.15rem 1.35rem;margin-bottom:1rem;border-color:#9d5267}
 @media(max-width:42rem){.hero{grid-template-columns:1fr;gap:1rem}.audit{width:max-content}.metrics{gap:.45rem}.metric{padding:.7rem}.filters{padding-inline:1rem}.table-footer{padding-inline:1rem}
 table{min-width:0}th,td{padding:.62rem .48rem;overflow-wrap:anywhere}
 th:first-child,td:first-child{padding-left:.85rem}
@@ -74,23 +73,8 @@ render();
 """
 
 
-def _hero_assets(directory: Path) -> tuple[str, str, str]:
-    """Serve the optional local React enhancement beside the generated report."""
-    dist = Path(__file__).resolve().parents[3] / "app" / "dist"
-    assets = ("velaris.js", "velaris.css")
-    if not all((dist / name).is_file() for name in assets):
-        return "", "", ""
-    for name in assets:
-        with atomic_text(directory / "_assets" / name) as stream:
-            stream.write((dist / name).read_text(encoding="utf-8"))
-    return (
-        '<link rel="stylesheet" href="_assets/velaris.css">',
-        '<div id="velaris-hero" class="velaris-hero"></div>',
-        '<script defer src="_assets/velaris.js"></script>',
-    )
-
-
-def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[str, str] | None = None) -> None:
+def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[str, str] | None = None,
+                    backdrop: bool = False) -> None:
     split = "Sample run" if sample else "Scored development run"
     evidence_pages = evidence_pages or {}
     count = len(report.verdicts)
@@ -124,14 +108,15 @@ def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[st
             f'<td class="num">{item.allocation_count}</td><td class="num">{item.metric_count}</td>'
             f'<td class="num">{item.evidence_count}</td><td>{detail}</td></tr>'
         )
-    header = brand_bar("dashboard.html", (("Case report", "evaluation.md"), ("Usage report", "usage_report.md")))
-    stylesheet, hero, script = _hero_assets(path.parent)
+    header = brand_bar("dashboard.html", (("Case report", "evaluation.html"), ("Usage report", "usage_report.html")),
+                       backdrop=backdrop)
+    stylesheet, background, script = backdrop_markup(backdrop)
     with atomic_text(path) as stream:
         stream.write(f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FundOrFlag · Evaluation</title>{stylesheet}<style>{BASE_STYLES}{_STYLE}</style></head><body>{header}
+<title>FundOrFlag · Evaluation</title>{stylesheet}<style>{BASE_STYLES}{_STYLE}</style></head><body>{background}{header}
 <main class="shell" id="main">
-<section class="hero" aria-labelledby="title">{hero}
+<section class="hero" aria-labelledby="title">
 <div><span class="eyebrow">{split}</span><h1 id="title">Evaluation dashboard</h1>
 <p>Every dollar has a receipt.</p></div>
 <div class="audit"><div class="ring" style="--rate:{rate:.2f}%" aria-label="{rate:.1f}% of cases passed"><strong>{rate:.0f}%</strong></div>
@@ -152,3 +137,21 @@ def write_dashboard(path: Path, report, *, sample: bool, evidence_pages: dict[st
 <span id="page"></span><button class="button" id="next" type="button">Next</button></div></div></section>
 </main><script>{_SCRIPT}</script>{script}</body></html>
 """)
+
+
+def write_report_view(path: Path, source: Path, title: str, *, backdrop: bool) -> None:
+    """Display the original downloadable Markdown in the dark dashboard shell."""
+    stylesheet, background, script = backdrop_markup(backdrop)
+    header = brand_bar(
+        "dashboard.html", (("Back to dashboard", "dashboard.html"),), backdrop=backdrop,
+    )
+    contents = escape(source.read_text(encoding="utf-8"))
+    with atomic_text(path) as stream:
+        stream.write(f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(title)} | FundOrFlag</title>{stylesheet}<style>{BASE_STYLES}
+.report{{padding:1.25rem 1.45rem}}.report pre{{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem;margin-bottom:0}}
+</style></head><body>{background}{header}<main class="shell" id="main">
+<section class="panel report"><div class="topbar"><h1>{escape(title)}</h1>
+<a class="button" href="{escape(source.name)}" download>Download Markdown</a></div>
+<pre>{contents}</pre></section></main>{script}</body></html>""")
