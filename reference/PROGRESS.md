@@ -15,6 +15,7 @@
 | Enforce signed indivisible rollout bookings | `fix/indivisible-bookings` | Merged into main on GitHub in PR #12. | 2026-12-13 |
 | Comparison reviewer | `feat/07-comparison-reviewer` | Merged into main on GitHub in PR #15. | 2026-12-13 |
 | Unlock the budget | `feat/08-unlock-budget` | Merged into main on GitHub in PR #16. | 2026-12-13 |
-| Apply fixed-cohort worst-case routing bounds | `fix/bounded-secondary-audit` | Pushed. Case 642 funds Spanish at a 2% worst case. Case 643 keeps English because Spanish can reach 3%. All 56 tests and 537 local evaluations passed. Awaiting merge. | 2026-12-13 |
-| Evidence explorer | `feat/09-evidence-explorer` | Next after the routing fix merges. | |
+| Apply fixed-cohort worst-case routing bounds | `fix/bounded-secondary-audit` | Merged into main on GitHub in PR #17. | 2026-12-13 |
+| Evidence explorer | `feat/09-evidence-explorer` | Pushed. All 537 cases have linked evidence pages. All 57 tests and 537 evaluations passed. Awaiting merge. | 2026-12-13 |
+| Package and verify submission | `feat/10-submission-packaging` | Next after the Evidence Explorer merges. | |
 | Remaining features in tier order | One branch per feature | Continue in the documented tier order. | |

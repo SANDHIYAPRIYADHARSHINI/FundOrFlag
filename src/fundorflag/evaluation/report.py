@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
 
+from fundorflag.features.evidence_explorer import write_case_evidence
 from fundorflag.io.output import atomic_text
 from fundorflag.io.schema import COLUMNS, VALIDATORS
 from fundorflag.tools import Dataset
@@ -227,6 +228,7 @@ def evaluate_run(dataset_dir: Path, run_dir: Path, *, sample: bool) -> RunEvalua
     usage = _read_jsonl(run_dir / "model_usage.jsonl", issues)
 
     verdicts = []
+    evidence_pages = {}
     with Dataset(dataset_dir) as dataset:
         requests = dataset.requests(sample=sample)
         case_ids = {request.case_id for request in requests}
@@ -256,15 +258,19 @@ def evaluate_run(dataset_dir: Path, run_dir: Path, *, sample: bool) -> RunEvalua
             except (ValueError, TypeError):
                 verdicts.append(Verdict(id_, (Finding("Decision", "invalid_json", "Could not parse the case JSON fields."),)))
                 continue
-            verdict = evaluate_case(dataset.case(id_, sample=sample, include_peers=True), export, traces.get(id_))
+            tools = dataset.case(id_, sample=sample, include_peers=True)
+            trace = traces.get(id_)
+            verdict = evaluate_case(tools, export, trace)
             cells = (rows[id_][key] for key in VALIDATORS if key in rows[id_])
             if any(cell and any(token.isspace() for token in _JSON_TOKENS.findall(cell)) for cell in cells):
                 findings = verdict.findings + (Finding("Decision", "noncompact_json", "JSON cells must be compact and single-line."),)
                 verdict = Verdict(id_, findings, verdict.evidence_count, verdict.metric_count, verdict.allocation_count)
             verdicts.append(verdict)
+            if verdict.status != "FAIL" and not issues:
+                evidence_pages[id_] = write_case_evidence(run_dir / "evaluation" / "evidence", tools, export, trace)
 
     result = RunEvaluation(tuple(verdicts), tuple(issues))
     _write_verdicts(run_dir / "evaluation" / "evaluation.md", result, sample)
     _write_usage(run_dir / "evaluation" / "usage_report.md", usage, len(requests), manifest)
-    write_dashboard(run_dir / "evaluation" / "dashboard.html", result, sample=sample)
+    write_dashboard(run_dir / "evaluation" / "dashboard.html", result, sample=sample, evidence_pages=evidence_pages)
     return result

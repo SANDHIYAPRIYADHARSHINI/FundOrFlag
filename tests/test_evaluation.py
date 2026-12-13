@@ -13,6 +13,7 @@ from fundorflag.agent import run_case
 from fundorflag.agent.batch import run_batch
 from fundorflag.evaluation import evaluate_case, evaluate_run
 from fundorflag.evaluation.report import _write_usage
+from fundorflag.features.evidence_explorer import write_case_evidence
 from fundorflag.tools import Dataset
 
 
@@ -51,6 +52,24 @@ class EvaluationStressTests(unittest.TestCase):
         self.dataset = self.enterContext(Dataset(self.dataset_path))
         self.tools = self.dataset.case("case_01", sample=True)
         self.output = run_case(self.tools)
+
+    def test_evidence_page_links_placement_calculations_to_cited_records(self):
+        tools = self.dataset.case("case_642")
+        result = run_case(tools)
+        result.row["rationale"] += " <img src=x onerror=alert(1)>"
+        with TemporaryDirectory() as folder:
+            name = write_case_evidence(Path(folder), tools, result.row, result.trace)
+            page = (Path(folder) / name).read_text(encoding="utf-8")
+        self.assertEqual(name, "case_642.html")
+        self.assertIn(chr(183).join(("ad_191 ", " scope_1462 ", " Funded USD 140.00")), page)
+        self.assertIn("(0 observed + 2 unresolved) / 100 x 100 = 2%", page)
+        index = next(i for i, entry in enumerate(result.row["evidence_refs_json"], 1)
+                     if entry["source_id"] == "secondary-report_2494")
+        self.assertIn(f'href="#source-{index}">secondary-report_2494</a>', page)
+        self.assertIn(f'id="source-{index}"><summary>secondary-report_2494</summary>', page)
+        self.assertIn("2026-10-24", page)
+        self.assertIn("&lt;img", page)
+        self.assertNotIn("<img", page)
 
     def test_rejects_a_real_report_after_cutoff_and_wrong_brief(self):
         path = (self.dataset.root / "secondary_reports.sqlite").as_uri()
